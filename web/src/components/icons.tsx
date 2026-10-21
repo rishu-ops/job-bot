@@ -18,6 +18,17 @@ const PATHS = {
   phone: "M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2",
   arrowUp: "M12 19V5M5 12l7-7 7 7",
   arrowDown: "M12 5v14M5 12l7 7 7-7",
+  arrowRight: "M5 12h14M13 6l6 6-6 6",
+  arrowLeft: "M19 12H5M11 6l-6 6 6 6",
+  upload: "M12 15V4M7 9l5-5 5 5M4 15v5h16v-5",
+  file: "M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6",
+  check: "M5 12l5 5 9-10",
+  checkCircle: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6",
+  plus: "M12 5v14M5 12h14",
+  loader: "M12 3a9 9 0 1 0 9 9",
+  building: "M4 21V4h10v17M14 9h6v12M2 21h20M8 8h2M8 12h2M8 16h2",
+  home: "M3 11l9-7 9 7M5 10v10h14V10M10 20v-6h4v6",
+  laptop: "M4 5h16v11H4zM2 19h20",
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type KeyboardEvent } from "react";
+import { Icon } from "./icons";
 
 /** Controlled chip picker: selected chips, one-tap suggestions, and free typing. */
 export function Chips({
@@ -39,7 +40,7 @@ export function Chips({
           <span key={v} className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
             {label(v)}
             <button type="button" aria-label={`Remove ${label(v)}`} onClick={() => onChange(value.filter((x) => x !== v))}
-              className="opacity-70 hover:opacity-100">×</button>
+              className="opacity-70 hover:opacity-100"><Icon name="close" className="h-3 w-3" /></button>
           </span>
         ))}
         <input
@@ -55,8 +56,8 @@ export function Chips({
         <div className="mt-2 flex flex-wrap gap-1.5">
           {open.map((s) => (
             <button key={s} type="button" onClick={() => onChange([...value, s])}
-              className="rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent">
-              + {label(s)}
+              className="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent">
+              <Icon name="plus" className="h-3 w-3" />{label(s)}
             </button>
           ))}
         </div>
