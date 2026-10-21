@@ -17,7 +17,7 @@ export function ResumeCard({ fileName, currentSkills }: { fileName: string | nul
         <div>
           <h2 className="font-medium">Resume</h2>
           <p className="mt-0.5 text-sm text-muted">
-            Used to find your skills and match jobs better. Only the text is kept, not the file.
+            Used to find your skills and match jobs better, and attached when you email HR.
           </p>
         </div>
         {fileName && (

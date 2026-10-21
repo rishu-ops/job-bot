@@ -14,6 +14,7 @@ const NAV: NavItem[] = [
   { href: "/jobs", label: "Jobs", icon: "briefcase", children: JOB_TABS.map(({ key, label }) => ({ key, label })) },
   { href: "/profile", label: "Job profile", icon: "user" },
   { href: "/notifications", label: "Notifications", icon: "bell" },
+  { href: "/email", label: "Email to HR", icon: "mail" },
   { href: "/keys", label: "API keys & usage", icon: "key" },
 ];
 

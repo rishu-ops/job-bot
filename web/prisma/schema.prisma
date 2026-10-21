@@ -29,6 +29,8 @@ model User {
   apiKeys  ApiKey[]
   apiUsage ApiUsage[]
   jobs     UserJob[]
+  resume   ResumeFile?
+  mail     MailSettings?
 
   @@map("users")
 }
@@ -107,12 +109,47 @@ model Profile {
   minSalaryLpa     Float?    @map("min_salary_lpa")
   /// the user's own words about what they want
   description      String?
-  /// plain text extracted from the uploaded resume (the file itself isn't kept)
+  /// plain text extracted from the uploaded resume (the file is in resume_files)
   resumeText       String?   @map("resume_text")
   resumeFileName   String?   @map("resume_file_name")
   updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
 
   @@map("profiles")
+}
+
+/// The resume file as uploaded; attached to emails sent to HR.
+model ResumeFile {
+  userId     String   @id @map("user_id")
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fileName   String   @map("file_name")
+  mimeType   String   @map("mime_type")
+  data       Bytes
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  @@map("resume_files")
+}
+
+/// Emailing HR from the user's own mailbox (Gmail + app password, or any SMTP server).
+/// The password is AES-256-GCM encrypted like API keys. The template can be saved before a mailbox is connected.
+model MailSettings {
+  userId            String   @id @map("user_id")
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromName          String   @default("") @map("from_name")
+  fromEmail         String?  @map("from_email")
+  smtpHost          String   @default("smtp.gmail.com") @map("smtp_host")
+  smtpPort          Int      @default(465) @map("smtp_port")
+  passwordEncrypted String?  @map("password_encrypted")
+  /// may contain {job_title} {company} {location} {my_name} {my_email} {skills} {experience}
+  subject           String
+  body              String
+  /// the worker emails HR by itself for new matches with no warnings
+  autoSend          Boolean  @default(false) @map("auto_send")
+  autoMinScore      Int      @default(75) @map("auto_min_score")
+  /// most emails the worker sends in 24 hours
+  dailyLimit        Int      @default(10) @map("daily_limit")
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("mail_settings")
 }
 
 /// One row per channel type per user. config: ntfy {topic}, email {address}, telegram {chatId}
@@ -214,6 +251,9 @@ model UserJob {
   status     String
   notifiedAt DateTime? @map("notified_at")
   notes      String?
+  /// when the user's resume was emailed to HR (by the website or the worker), and to whom
+  emailedAt  DateTime? @map("emailed_at")
+  emailedTo  String?   @map("emailed_to")
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
 

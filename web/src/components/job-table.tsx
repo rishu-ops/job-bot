@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { SOURCE_NAMES } from "@/lib/types";
+import { EmailComposer } from "./email-composer";
 import { Icon } from "./icons";
 import { StatusSelect } from "./status-select";
 
@@ -12,6 +13,8 @@ export type JobRow = {
   flags: string[];
   status: string;
   notes: string | null;
+  emailedAt: Date | null;
+  emailedTo: string | null;
   job: {
     title: string;
     company: string;
@@ -179,6 +182,8 @@ function JobDetails({ uj }: { uj: JobRow }) {
           </a>
         ))}
       </div>
+
+      {emails.length > 0 && <EmailComposer userJobId={uj.id} emailedAt={uj.emailedAt} emailedTo={uj.emailedTo} />}
 
       {j.description && (
         <details className="text-sm">

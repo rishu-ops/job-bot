@@ -57,7 +57,7 @@ class PG:
     def active_users(self) -> list[dict]:
         """Users with a saved, un-paused profile, plus their channels and Brave key."""
         users = self.q("""
-            SELECT u.id, u.email, p.*
+            SELECT u.id, u.email, u.name, p.*
             FROM users u JOIN profiles p ON p.user_id = u.id
             WHERE NOT p.paused""")
         for u in users:
@@ -225,6 +225,39 @@ class PG:
         r["flags"] = "\n".join(r["flags"] or [])
         r["date_posted"] = r["date_posted"].isoformat() if isinstance(r["date_posted"], date) else r["date_posted"]
         return r
+
+    # ------------------------------------------------------------ emails to HR
+
+    def mail_settings(self, user_id: str) -> dict | None:
+        """Auto-send settings with the resume file, if the user turned auto-send on and is all set up."""
+        rows = self.q("""
+            SELECT m.*, r.file_name AS resume_name, r.mime_type AS resume_mime, r.data AS resume_data
+            FROM mail_settings m JOIN resume_files r ON r.user_id = m.user_id
+            WHERE m.user_id = %s AND m.auto_send AND m.from_email IS NOT NULL AND m.password_encrypted IS NOT NULL""",
+            user_id)
+        return rows[0] if rows else None
+
+    def emailed_since(self, user_id: str, since: datetime) -> list[str]:
+        """Addresses this user emailed since then, one entry per email."""
+        return [r["emailed_to"] for r in self.q(
+            "SELECT emailed_to FROM user_jobs WHERE user_id = %s AND emailed_at >= %s", user_id, since)]
+
+    def to_email(self, user_id: str, min_score: int, since: datetime, limit: int) -> list[dict]:
+        """Recent matches worth emailing HR about: an HR email, no warnings, not handled yet."""
+        return self.q("""
+            SELECT uj.id AS user_job_id, j.title, j.company, j.location, j.description, j.emails
+            FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
+            WHERE uj.user_id = %s AND uj.status IN ('new', 'notified') AND uj.emailed_at IS NULL
+              AND uj.score >= %s AND cardinality(uj.flags) = 0 AND j.emails <> '' AND uj.created_at >= %s
+            ORDER BY uj.score DESC, uj.created_at DESC LIMIT %s""", user_id, min_score, since, limit)
+
+    def mark_emailed(self, rows: list[tuple[int, str]]) -> None:
+        """(user job id, address) for each email sent; the job counts as applied."""
+        with self.conn.cursor() as cur:
+            cur.executemany("""
+                UPDATE user_jobs SET emailed_at = %s, emailed_to = %s, updated_at = %s,
+                    status = CASE WHEN status IN ('new', 'notified') THEN 'applied' ELSE status END
+                WHERE id = %s""", [(_now(), to, _now(), uj_id) for uj_id, to in rows])
 
     def mark_notified(self, user_job_ids: list[int]) -> None:
         self.q("UPDATE user_jobs SET status = 'notified', notified_at = %s, updated_at = %s "

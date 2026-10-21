@@ -66,6 +66,8 @@ export const jobRowSelect = {
   flags: true,
   status: true,
   notes: true,
+  emailedAt: true,
+  emailedTo: true,
   job: {
     select: {
       title: true,

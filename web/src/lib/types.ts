@@ -36,3 +36,14 @@ export const JOB_TABS = [
   { key: "not_interested", label: "Not interested", statuses: ["not_interested"] },
   { key: "rejected", label: "Filtered out", statuses: ["rejected"] },
 ] as const;
+
+/** What the HR email template can contain (filled in by lib/mail.ts and jobbot/mailer.py). */
+export const EMAIL_PLACEHOLDERS = [
+  ["{job_title}", "the job's title"],
+  ["{company}", "the company"],
+  ["{location}", "the job's city"],
+  ["{my_name}", "your name"],
+  ["{my_email}", "your email"],
+  ["{skills}", "up to 5 of your skills, the ones the job asks for first"],
+  ["{experience}", "your experience, e.g. “2 years”"],
+] as const;

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { RESUME_MIME } from "@/lib/mail";
 import { resumeText, suggestFromResume, type ResumeSuggestions } from "@/lib/resume";
 import { requireUser } from "@/lib/session";
 
@@ -103,9 +104,10 @@ export async function saveProfile(_prev: SaveState, form: FormData): Promise<Sav
 
 export type ResumeState = { error?: string; fileName?: string; suggestions?: ResumeSuggestions };
 
-/** Read an uploaded resume and suggest skills, experience, job types and cities. Nothing is saved yet. */
+/** Read an uploaded resume and suggest skills, experience, job types and cities. Only the file is
+ *  saved now (it's attached to emails to HR); the text and skills are saved by applyResume / saveProfile. */
 export async function analyzeResume(_prev: ResumeState, form: FormData): Promise<ResumeState> {
-  await requireUser();
+  const user = await requireUser();
   const file = form.get("resume");
   if (!(file instanceof File) || file.size === 0) return { error: "Choose a resume file first." };
   // Vercel rejects request bodies over 4.5 MB, so cap below that
@@ -115,6 +117,10 @@ export async function analyzeResume(_prev: ResumeState, form: FormData): Promise
     if (text.length < 100) {
       return { error: "Couldn't read text from this file. If it's a scanned image, upload a text PDF or DOCX." };
     }
+    const ext = file.name.toLowerCase().split(".").pop() ?? "";
+    const data = { fileName: file.name.slice(0, 200), mimeType: RESUME_MIME[ext] ?? "application/octet-stream",
+      data: new Uint8Array(await file.arrayBuffer()), uploadedAt: new Date() };
+    await db.resumeFile.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
     return { fileName: file.name, suggestions: suggestFromResume(text.slice(0, 60000)) };
   } catch (e) {
     return { error: e instanceof Error && e.message.startsWith("Upload") ? e.message : "Couldn't read this file." };
@@ -139,5 +145,7 @@ export async function applyResume(text: string, fileName: string, addSkills: str
 export async function removeResume() {
   const user = await requireUser();
   await db.profile.update({ where: { userId: user.id }, data: { resumeText: null, resumeFileName: null } });
+  await db.resumeFile.deleteMany({ where: { userId: user.id } });
   revalidatePath("/profile");
+  revalidatePath("/email");
 }

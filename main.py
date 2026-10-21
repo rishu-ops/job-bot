@@ -18,8 +18,10 @@ from datetime import datetime, timedelta, timezone
 from dotenv import load_dotenv
 
 from jobbot import collectors
+from jobbot import mailer
 from jobbot.collectors import collect_shared, from_linkedin_posts
 from jobbot.config import ROOT, Role, Settings, settings_from_profile
+from jobbot.keys import decrypt
 from jobbot.models import Job
 from jobbot.notify import send
 from jobbot.pgdb import PG, database_url
@@ -131,6 +133,11 @@ def run(dry_run: bool) -> None:
         pg.commit()
         log.info("%s: %d new matches", u["email"], matched)
         sent += notify_user(pg, u, settings[u["id"]], dry_run)
+        try:
+            email_hr(pg, u, dry_run)
+        except Exception:  # a mail problem must not stop the other users' alerts
+            log.exception("%s: emailing HR failed", u["email"])
+            pg.release()
 
     pg.finish_run(run_id, len(shared), new_jobs, sent, collectors.stats)
     pg.commit()
@@ -151,6 +158,53 @@ def notify_user(pg: PG, user: dict, s: Settings, dry_run: bool) -> int:
         pg.commit()
         return len(pending)
     return 0
+
+
+def email_hr(pg: PG, user: dict, dry_run: bool) -> None:
+    """Auto-send: email the user's resume to HR for their best new matches, within their daily limit.
+    Each HR address gets at most one email a month, so a company posting many jobs isn't spammed."""
+    mail = pg.mail_settings(user["id"])
+    if not mail:
+        return
+    now = datetime.now(timezone.utc)
+    recent = pg.emailed_since(user["id"], now - timedelta(days=30))
+    today = len(pg.emailed_since(user["id"], now - timedelta(days=1)))
+    room = mail["daily_limit"] - today
+    if room <= 0:
+        return
+    # Only jobs found in the last 3 days: turning auto-send on shouldn't email the whole backlog
+    candidates = pg.to_email(user["id"], mail["auto_min_score"], now - timedelta(days=3), room * 3)
+    pg.release()
+
+    name = mail["from_name"] or user["name"]
+    skip = set(recent)
+    picked: list[tuple[int, str, str, str]] = []
+    for job in candidates:
+        to = mailer.pick_address(job["emails"], skip)
+        if not to:
+            continue
+        skip.add(to)
+        picked.append((job["user_job_id"], to, mailer.fill(mail["subject"], job, user, name, mail["from_email"]),
+                       mailer.fill(mail["body"], job, user, name, mail["from_email"])))
+        if len(picked) == room:
+            break
+    if not picked:
+        return
+    if dry_run:
+        for _, to, subject, body in picked:
+            print(f"\n--- email to {to} (attached: {mail['resume_name']})\nSubject: {subject}\n\n{body}\n")
+        return
+
+    try:
+        password = decrypt(mail["password_encrypted"])
+    except Exception as e:
+        log.error("%s: can't decrypt the mailbox password: %s", user["email"], e)
+        return
+    messages = [(uj_id, mailer.build(mail, to, subject, body)) for uj_id, to, subject, body in picked]
+    sent_ids = set(mailer.send_all(mail, password, messages))
+    pg.mark_emailed([(uj_id, to) for uj_id, to, _, _ in picked if uj_id in sent_ids])
+    pg.commit()
+    log.info("%s: emailed HR for %d job(s)", user["email"], len(sent_ids))
 
 
 def digest(dry_run: bool) -> None:

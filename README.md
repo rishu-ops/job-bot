@@ -58,6 +58,11 @@ journalctl --user -u job-radar-web -f                 # website logs
 - **Job profile** — job types (main one, freshers-only), cities, skills, experience, skip words,
   alert settings, LinkedIn posts
 - **Notifications** — turn on ntfy, scan the QR code with your phone, send a test
+- **Email to HR** — connect your own mailbox (Gmail app password, or any SMTP server), write an email
+  template, and send your resume to the HR email found in a job post. Each job with an HR email gets an
+  *Email HR with my resume* button on the Jobs page (edit the email before sending; sending marks it Applied).
+  Optional **auto-send**: after each search the worker emails HR for new matches above a score, with no ⚠️
+  warnings, up to a daily limit and at most once a month per HR address
 - **API keys & usage** — Tavily (free, no card) or Brave key for LinkedIn posts (checked, then stored encrypted), searches this month vs the
   free limit, which job sites are working or blocked
 
@@ -88,7 +93,7 @@ npm run build && systemctl --user restart job-radar-web   # deploy changes
 For local testing without Google, set `AUTH_DEV_LOGIN=true` (only works in dev mode).
 
 Python worker: `jobbot/collectors.py` (sources), `scoring.py`, `trust.py` (fake/old checks),
-`notify.py`, `pgdb.py` (database). `profile.yaml` was the original single-user config; it was
+`notify.py`, `mailer.py` (emails to HR), `pgdb.py` (database). `profile.yaml` was the original single-user config; it was
 imported once with `python main.py --import EMAIL` and is no longer read.
 
 ## Good to know
