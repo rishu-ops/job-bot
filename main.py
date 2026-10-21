@@ -97,8 +97,8 @@ def run(dry_run: bool) -> None:
     settings = {u["id"]: settings_from_profile(
         u, {"SEARCH_PROVIDER": u["search_provider"] or "", "SEARCH_API_KEY": u["search_key"] or ""}) for u in users}
     boards = pg.company_boards()
-    # Never sit in an open transaction during network work: Neon ends sessions idle in one for 5 minutes
-    pg.commit()
+    # Don't hold a connection through minutes of scraping: Neon drops it once the database goes idle
+    pg.release()
     shared = collect_shared(merged_search(list(settings.values()), boards))
 
     # LinkedIn posts: per user, on their own key and schedule
@@ -111,7 +111,7 @@ def run(dry_run: bool) -> None:
             pg.add_api_usage(u["id"], u["search_provider"], usage.get("requests", 0),
                              usage.get("remaining"), usage.get("limit"))
             pg.mark_posts_run(u["id"])
-            pg.commit()
+            pg.release()
 
     # Shared pool: every job once, with all its links
     pool: dict[str, tuple[int, Job]] = {}

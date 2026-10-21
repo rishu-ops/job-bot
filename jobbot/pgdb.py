@@ -26,10 +26,26 @@ def _now() -> datetime:
 
 class PG:
     def __init__(self, url: str):
-        self.conn = psycopg.connect(url, row_factory=dict_row, autocommit=False)
+        self.url = url
+        self._conn: psycopg.Connection | None = None
+
+    @property
+    def conn(self) -> psycopg.Connection:
+        """Opened on first use, and again after release()."""
+        if self._conn is None or self._conn.closed:
+            self._conn = psycopg.connect(self.url, row_factory=dict_row, autocommit=False)
+        return self._conn
 
     def commit(self) -> None:
         self.conn.commit()
+
+    def release(self) -> None:
+        """Commit and disconnect before long network work. Neon suspends a database after
+        5 idle minutes and drops open connections; the next query reconnects."""
+        if self._conn is not None and not self._conn.closed:
+            self._conn.commit()
+            self._conn.close()
+        self._conn = None
 
     def q(self, sql: str, *args) -> list[dict]:
         with self.conn.cursor() as cur:
