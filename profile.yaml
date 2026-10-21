@@ -1,0 +1,155 @@
+# ------------------------------------------------------------------
+#  YOUR JOB PROFILE  — edit this file, then run:  ./run.sh --dry-run
+# ------------------------------------------------------------------
+
+# Job types to search for. Each one is searched separately.
+#   search:        what is typed into the job sites
+#   title_words:   a job title containing ANY of these counts as this job type
+#   main: true     your main job type — ranked higher in alerts
+#   freshers_only: true   only keep jobs asking for 0-1 years
+roles:
+  - search: Frontend Developer
+    main: true
+    title_words: [frontend, react, next.js, nextjs, ui developer, ui engineer, javascript developer]
+  - search: Full Stack Developer
+    title_words: [fullstack, mern, mean]
+  - search: MERN Stack Developer
+    title_words: [mern, fullstack]
+  - search: Backend Developer Node.js
+    title_words: [backend, node, nodejs, node.js, express]
+  - search: AI Engineer Fresher
+    freshers_only: true
+    title_words: [ai, ml, genai, llm, machine learning, artificial intelligence]
+
+# Cities to search in. Add "Remote" for remote jobs.
+# (Delhi NCR covers New Delhi, Gurgaon and Noida on most sites; they are
+#  listed separately too so nothing is missed.)
+locations:
+  - Delhi NCR
+  - Gurugram
+  - Noida
+  - Mohali
+  - Chandigarh
+  - Bangalore
+
+# Your skills — jobs mentioning more of these score higher.
+# Use | for different spellings of the same skill (first one is shown in alerts).
+skills:
+  - react|react.js|reactjs
+  - next.js|nextjs|next js
+  - javascript|js
+  - typescript|ts
+  - node.js|nodejs|node
+  - express|express.js|expressjs
+  - html
+  - css|scss|sass
+  - tailwind|tailwindcss
+  - redux|zustand
+  - material ui|mui|shadcn|bootstrap|chakra
+  - mysql
+  - postgresql|postgres
+  - sequelize|prisma|typeorm
+  - rest api|restful|apis
+
+# Your experience: you have 2 years, you want jobs asking for 1 to 3 years
+experience_years: 2
+max_required_years: 3       # jobs asking for more than this are skipped
+
+# Jobs with any of these words in the TITLE (or job type) are skipped
+exclude_title_words:
+  - senior
+  - sr
+  - lead
+  - principal
+  - staff
+  - architect
+  - manager
+  - head
+  - director
+  - intern
+  - internship
+  - contract
+  - contractual
+  - freelance
+  - part time
+  - parttime
+  - temporary
+  - java
+  - .net
+  - php
+  - wordpress
+  - drupal
+  - android
+  - ios
+  - flutter
+  - salesforce
+  - sap
+
+# Optional: path to your resume (PDF or .txt). Used only if the optional
+# semantic-matching package is installed (see README). Leave empty if not.
+resume_path: ""
+
+# ------------------------------------------------------------------
+#  SEARCH SETTINGS
+# ------------------------------------------------------------------
+search:
+  # available: linkedin, indeed, glassdoor, naukri, google (google is often blocked)
+  sites: [linkedin, indeed, naukri, glassdoor]
+  country: india            # used by Indeed / Glassdoor
+  results_per_search: 15    # per site, per job type, per city
+  max_age_hours: 48         # ignore jobs older than this
+  fetch_descriptions: true  # open each job page for full details (slower, much better matching)
+
+# Company career pages, checked directly (free, reliable, never fake).
+# Format  Name: slug   — slug is from boards.greenhouse.io/<slug>,
+# jobs.lever.co/<slug> or jobs.ashbyhq.com/<slug>
+companies:
+  greenhouse:
+    Okta: okta
+    Databricks: databricks
+    MongoDB: mongodb
+    GitLab: gitlab
+    Glance: glance
+    Zscaler: zscaler
+    Stripe: stripe
+    Coinbase: coinbase
+    InMobi: inmobi
+    Samsara: samsara
+    Airbnb: airbnb
+    HackerRank: hackerrank
+    Twilio: twilio
+    Groww: groww
+    Razorpay: razorpaysoftwareprivatelimited
+    Observe.AI: observeai
+  lever:
+    Paytm: paytm
+    FamPay: fampay
+    Meesho: meesho
+    CRED: cred
+    Zeta: zeta
+    MindTickle: mindtickle
+  ashby:
+    Sarvam AI: sarvam
+    Atlan: atlan
+    SpotDraft: spotdraft
+
+# LinkedIn hiring POSTS (people writing "We're hiring..."), found through the
+# Brave Search API — never logs into LinkedIn. Needs BRAVE_API_KEY in .env.
+# Each area x role = 1 search; 3 areas x 5 roles x once a day = ~450/month
+# (free credit covers ~1000/month).
+linkedin_posts:
+  enabled: true
+  every_hours: 24           # how often to search posts (saves free credit)
+  max_age_days: 7           # ignore older posts
+  areas:
+    - Gurgaon Noida Delhi
+    - Chandigarh Mohali
+    - Bangalore
+
+# ------------------------------------------------------------------
+#  ALERTS
+# ------------------------------------------------------------------
+alerts:
+  min_score: 60             # only send jobs scoring at least this (0-100)
+  max_jobs_per_alert: 10    # cap per message batch
+  channels: [ntfy]          # ntfy, telegram and/or whatsapp (keys go in .env)

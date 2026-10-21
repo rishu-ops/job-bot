@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+/* Dark dashboard theme (OneSignal-style): near-black canvas, lavender accent, indigo highlights */
+:root {
+  color-scheme: dark;
+  --bg: #0f0f11;
+  --sidebar: #141417;
+  --surface: #18181b;
+  --surface-2: #222226;
+  --border: #2c2c31;
+  --text: #ececf1;
+  --muted: #9b9ba7;
+  --accent: #a497ff;
+  --accent-fg: #15112e;
+  --accent-soft: #26215c;
+  --nav-active: #2c2788;
+  --info: #5ea8ff;
+  --info-soft: #132a47;
+  --good: #4ade80;
+  --good-soft: #12301e;
+  --warn: #f5a524;
+  --warn-soft: #3a2a0d;
+  --bad: #f87171;
+  --bad-soft: #3d1717;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-border: var(--border);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-nav-active: var(--nav-active);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* Shared form controls */
+@utility input {
+  @apply w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/25;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+@utility btn-primary {
+  @apply btn bg-accent text-accent-fg hover:brightness-110;
+}
+@utility btn-ghost {
+  @apply btn border border-border bg-surface text-text hover:bg-surface-2;
+}
+@utility card {
+  @apply rounded-xl border border-border bg-surface;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-text;
+}
+@utility hint {
+  @apply mt-1 text-xs text-muted;
+}
+/* Small count pill, e.g. next to a tab label */
+@utility badge {
+  @apply rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted;
+}

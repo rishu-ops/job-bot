@@ -1,0 +1,7 @@
+python-jobspy==1.4.0
+PyYAML==6.0.3
+requests==2.34.2
+python-dotenv==1.2.4
+pypdf==6.21.1
+psycopg[binary]==3.3.6
+cryptography==50.0.2

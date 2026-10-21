@@ -1,0 +1,38 @@
+/** A job type the user searches for. Same shape the Python worker reads. */
+export type Role = {
+  search: string;
+  titleWords: string[];
+  main?: boolean;
+  freshersOnly?: boolean;
+};
+
+export const JOB_STATUSES = [
+  { value: "new", label: "New" },
+  { value: "notified", label: "Sent" },
+  { value: "applied", label: "Applied" },
+  { value: "interview", label: "Interview" },
+  { value: "offer", label: "Offer" },
+  { value: "not_interested", label: "Not interested" },
+  { value: "rejected", label: "Filtered out" },
+] as const;
+
+export const SOURCE_NAMES: Record<string, string> = {
+  linkedin: "LinkedIn",
+  indeed: "Indeed",
+  naukri: "Naukri",
+  glassdoor: "Glassdoor",
+  google: "Google Jobs",
+  greenhouse: "Company site",
+  lever: "Company site",
+  ashby: "Company site",
+  linkedin_post: "LinkedIn post",
+};
+
+/** Tabs on the Jobs page (also listed under Jobs in the sidebar). */
+export const JOB_TABS = [
+  { key: "matches", label: "Matches", statuses: ["new", "notified"] },
+  { key: "applied", label: "Applied", statuses: ["applied"] },
+  { key: "interview", label: "Interviews", statuses: ["interview", "offer"] },
+  { key: "not_interested", label: "Not interested", statuses: ["not_interested"] },
+  { key: "rejected", label: "Filtered out", statuses: ["rejected"] },
+] as const;

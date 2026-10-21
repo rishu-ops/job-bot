@@ -1,0 +1,45 @@
+# Runs the job bot on GitHub's servers (replaces the systemd timers).
+# Cron times are UTC: 03:30/09:30/15:30/21:30 UTC = 9 AM, 3 PM, 9 PM, 3 AM IST; digest 04:00 UTC = 9:30 AM IST.
+name: Job bot
+
+on:
+  schedule:
+    - cron: "30 3,9,15,21 * * *"
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to run"
+        type: choice
+        options: [search, digest, dry-run]
+        default: search
+
+# Never let two runs write to the database at the same time
+concurrency:
+  group: job-bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+      TZ: Asia/Kolkata
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Run
+        run: |
+          if [ "${{ github.event.schedule }}" = "0 4 * * *" ] || [ "${{ inputs.mode }}" = "digest" ]; then
+            python main.py --digest
+          elif [ "${{ inputs.mode }}" = "dry-run" ]; then
+            python main.py --dry-run
+          else
+            python main.py
+          fi

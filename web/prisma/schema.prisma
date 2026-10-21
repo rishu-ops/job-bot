@@ -1,0 +1,250 @@
+// Database for the job bot. The website (Prisma) owns the schema; the Python
+// worker reads/writes the same tables with plain SQL, so every table and
+// column is mapped to a snake_case name.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ------------------------------------------------------------ auth (Better Auth)
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false) @map("email_verified")
+  image         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  sessions      Session[]
+  accounts      Account[]
+
+  profile  Profile?
+  channels NotificationChannel[]
+  apiKeys  ApiKey[]
+  apiUsage ApiUsage[]
+  jobs     UserJob[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime @map("expires_at")
+  token     String   @unique
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  userId                String    @map("user_id")
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+// ------------------------------------------------------------ user settings
+
+/// What the user is looking for (replaces profile.yaml).
+model Profile {
+  userId           String    @id @map("user_id")
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// [{ search, titleWords: string[], main?: bool, freshersOnly?: bool }]
+  roles            Json      @default("[]")
+  locations        String[]
+  /// one skill per entry; "next.js|nextjs" = alternative spellings
+  skills           String[]
+  experienceYears  Float     @default(0) @map("experience_years")
+  maxRequiredYears Float     @default(2) @map("max_required_years")
+  excludeWords     String[]  @map("exclude_words")
+  minScore         Int       @default(60) @map("min_score")
+  maxJobsPerAlert  Int       @default(10) @map("max_jobs_per_alert")
+  postsEnabled     Boolean   @default(false) @map("posts_enabled")
+  postsAreas       String[]  @map("posts_areas")
+  postsEveryHours  Int       @default(24) @map("posts_every_hours")
+  postsLastRunAt   DateTime? @map("posts_last_run_at")
+  paused           Boolean   @default(false)
+  /// onsite | hybrid | remote — which work modes the user accepts
+  workModes        String[]  @default(["onsite", "hybrid", "remote"]) @map("work_modes")
+  /// skip jobs that state a salary below this (lakh per year); null = no limit
+  minSalaryLpa     Float?    @map("min_salary_lpa")
+  /// the user's own words about what they want
+  description      String?
+  /// plain text extracted from the uploaded resume (the file itself isn't kept)
+  resumeText       String?   @map("resume_text")
+  resumeFileName   String?   @map("resume_file_name")
+  updatedAt        DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@map("profiles")
+}
+
+/// One row per channel type per user. config: ntfy {topic}, email {address}, telegram {chatId}
+model NotificationChannel {
+  id        Int      @id @default(autoincrement())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  config    Json
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([userId, type])
+  @@map("notification_channels")
+}
+
+/// API keys are stored AES-256-GCM encrypted (ENCRYPTION_KEY); only last4 is readable.
+model ApiKey {
+  id         Int       @id @default(autoincrement())
+  userId     String    @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider   String
+  encrypted  String
+  last4      String
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastUsedAt DateTime? @map("last_used_at")
+
+  @@unique([userId, provider])
+  @@map("api_keys")
+}
+
+/// Requests made with a user's API key, per day (written by the worker).
+model ApiUsage {
+  id            Int      @id @default(autoincrement())
+  userId        String   @map("user_id")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider      String
+  day           DateTime @db.Date
+  requests      Int      @default(0)
+  /// rate-limit headers from the provider's last response, if it sends them
+  lastRemaining String?  @map("last_remaining")
+  lastLimit     String?  @map("last_limit")
+
+  @@unique([userId, provider, day])
+  @@map("api_usage")
+}
+
+// ------------------------------------------------------------ jobs (shared pool)
+
+/// Every job the worker has seen, shared by all users (one search serves everyone).
+model Job {
+  id          Int       @id @default(autoincrement())
+  fingerprint String    @unique
+  title       String
+  company     String
+  location    String    @default("")
+  salary      String    @default("")
+  /// only kept for jobs that matched at least one user
+  description String?
+  datePosted  DateTime? @map("date_posted") @db.Date
+  isRemote    Boolean   @default(false) @map("is_remote")
+  jobType     String    @default("") @map("job_type")
+  emails      String    @default("")
+  phones      String    @default("")
+  companyKey  String    @map("company_key")
+  firstSeenAt DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt  DateTime  @default(now()) @map("last_seen_at")
+  timesSeen   Int       @default(1) @map("times_seen")
+  reposts     Int       @default(0)
+  links       JobLink[]
+  userJobs    UserJob[]
+
+  @@index([companyKey])
+  @@map("jobs")
+}
+
+model JobLink {
+  id     Int    @id @default(autoincrement())
+  jobId  Int    @map("job_id")
+  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  source String
+  url    String @unique
+
+  @@index([jobId])
+  @@map("job_links")
+}
+
+/// A job as seen by one user: their score, warnings and application status.
+model UserJob {
+  id         Int       @id @default(autoincrement())
+  userId     String    @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId      Int       @map("job_id")
+  job        Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  score      Int
+  reason     String
+  flags      String[]
+  /// new | rejected | notified | applied | interview | offer | not_interested
+  status     String
+  notifiedAt DateTime? @map("notified_at")
+  notes      String?
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @default(now()) @updatedAt @map("updated_at")
+
+  @@unique([userId, jobId])
+  @@index([userId, status])
+  @@map("user_jobs")
+}
+
+// ------------------------------------------------------------ worker bookkeeping
+
+/// Company career pages checked every run (shared).
+model CompanyBoard {
+  id      Int     @id @default(autoincrement())
+  ats     String
+  slug    String
+  name    String
+  enabled Boolean @default(true)
+
+  @@unique([ats, slug])
+  @@map("company_boards")
+}
+
+model Run {
+  id         Int       @id @default(autoincrement())
+  startedAt  DateTime  @default(now()) @map("started_at")
+  finishedAt DateTime? @map("finished_at")
+  fetched    Int       @default(0)
+  newJobs    Int       @default(0) @map("new_jobs")
+  sent       Int       @default(0)
+  /// { "<source>": { "jobs": n, "errors": n, "lastError": "..." } }
+  sources    Json      @default("{}")
+
+  @@map("runs")
+}
