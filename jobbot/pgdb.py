@@ -80,58 +80,112 @@ class PG:
 
     # ------------------------------------------------------------ shared job pool
 
-    def upsert_job(self, job: Job) -> tuple[int, bool]:
-        """Returns (job id, is_new). A known job gets its new link recorded and is
-        checked for a repost (post date moved forward by a week or more)."""
-        # Same fingerprint, or the same apply link already stored under another job
-        row = self.q("""
-            SELECT id, date_posted FROM jobs WHERE fingerprint = %s
-            UNION ALL
-            SELECT j.id, j.date_posted FROM job_links l JOIN jobs j ON j.id = l.job_id WHERE l.url = %s
-            LIMIT 1""", job.fingerprint, job.url)
-        if row:
-            job_id, old = row[0]["id"], row[0]["date_posted"]
-            reposted = bool(job.date_posted and old and (job.date_posted - old).days >= 7)
-            self.q("""
-                UPDATE jobs SET last_seen_at = %s, times_seen = times_seen + 1, reposts = reposts + %s,
-                    date_posted = CASE WHEN %s THEN %s ELSE date_posted END,
-                    emails = CASE WHEN emails = '' THEN %s ELSE emails END,
-                    phones = CASE WHEN phones = '' THEN %s ELSE phones END
-                WHERE id = %s""",
-                _now(), int(reposted), reposted, job.date_posted, ", ".join(job.emails), ", ".join(job.phones), job_id)
-            self.add_link(job_id, job.source, job.url)
-            return job_id, False
-        job_id = self.q("""
-            INSERT INTO jobs (fingerprint, title, company, location, salary, date_posted, is_remote, job_type,
-                              emails, phones, company_key, first_seen_at, last_seen_at)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
-            job.fingerprint, job.title[:300], job.company[:200], job.location[:200], job.salary,
-            job.date_posted, job.is_remote, job.job_type, ", ".join(job.emails), ", ".join(job.phones),
-            job.fingerprint.split("|")[0], _now(), _now())[0]["id"]
-        self.add_link(job_id, job.source, job.url)
-        return job_id, True
+    def upsert_jobs(self, jobs: list[Job]) -> list[tuple[int, bool]]:
+        """(job id, is_new) for each job, in order. A known job (same fingerprint, or the
+        same apply link stored under another job) gets its new link recorded and is
+        checked for a repost (post date moved forward by a week or more).
+
+        Done in a handful of batched queries: the worker runs far from the database,
+        so one query per job would make a run take most of its time on round trips."""
+        if not jobs:
+            return []
+        by_fp = {r["fingerprint"]: r for r in self.q(
+            "SELECT id, fingerprint, date_posted FROM jobs WHERE fingerprint = ANY(%s)",
+            list({j.fingerprint for j in jobs}))}
+        by_url = {r["url"]: r for r in self.q(
+            "SELECT l.url, j.id, j.date_posted FROM job_links l JOIN jobs j ON j.id = l.job_id WHERE l.url = ANY(%s)",
+            list({j.url for j in jobs}))}
+
+        # Walk the jobs in order, as if saving one at a time. Jobs new in this batch get
+        # a placeholder ("new", n) until the insert returns their real id.
+        fp_target: dict[str, int | tuple] = {fp: r["id"] for fp, r in by_fp.items()}
+        url_target: dict[str, int | tuple] = {u: r["id"] for u, r in by_url.items()}
+        posted: dict[int | tuple, date | None] = {r["id"]: r["date_posted"] for r in [*by_fp.values(), *by_url.values()]}
+        inserts: list[Job] = []
+        seen: dict[int | tuple, dict] = {}  # known job -> combined update
+        links: dict[str, tuple[int | tuple, str]] = {}
+        targets: list[tuple[int | tuple, bool]] = []
+        for job in jobs:
+            target = fp_target.get(job.fingerprint) or url_target.get(job.url)
+            if target is None:
+                target = ("new", len(inserts))
+                inserts.append(job)
+                fp_target[job.fingerprint] = target
+                posted[target] = job.date_posted
+                targets.append((target, True))
+            else:
+                old = posted.get(target)
+                reposted = bool(job.date_posted and old and (job.date_posted - old).days >= 7)
+                u = seen.setdefault(target, {"n": 0, "reposts": 0, "emails": "", "phones": ""})
+                u["n"] += 1
+                u["reposts"] += int(reposted)
+                if reposted:
+                    posted[target] = job.date_posted
+                u["emails"] = u["emails"] or ", ".join(job.emails)
+                u["phones"] = u["phones"] or ", ".join(job.phones)
+                targets.append((target, False))
+            url_target.setdefault(job.url, target)
+            links.setdefault(job.url, (target, job.source))
+
+        ids: dict[int | tuple, int] = {}
+
+        def real(t: int | tuple) -> int:
+            return t if isinstance(t, int) else ids[t]
+
+        with self.conn.cursor() as cur:
+            if inserts:
+                now = _now()
+                cur.executemany("""
+                    INSERT INTO jobs (fingerprint, title, company, location, salary, date_posted, is_remote, job_type,
+                                      emails, phones, company_key, first_seen_at, last_seen_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                    [(j.fingerprint, j.title[:300], j.company[:200], j.location[:200], j.salary, j.date_posted,
+                      j.is_remote, j.job_type, ", ".join(j.emails), ", ".join(j.phones), j.fingerprint.split("|")[0],
+                      now, now) for j in inserts], returning=True)
+                for n in range(len(inserts)):
+                    ids[("new", n)] = cur.fetchone()["id"]
+                    cur.nextset()
+            if seen:
+                cur.executemany("""
+                    UPDATE jobs SET last_seen_at = %s, times_seen = times_seen + %s, reposts = reposts + %s,
+                        date_posted = CASE WHEN %s > 0 THEN %s ELSE date_posted END,
+                        emails = CASE WHEN emails = '' THEN %s ELSE emails END,
+                        phones = CASE WHEN phones = '' THEN %s ELSE phones END
+                    WHERE id = %s""",
+                    [(_now(), u["n"], u["reposts"], u["reposts"], posted[t], u["emails"], u["phones"], real(t))
+                     for t, u in seen.items()])
+            cur.executemany(
+                "INSERT INTO job_links (job_id, source, url) VALUES (%s, %s, %s) ON CONFLICT (url) DO NOTHING",
+                [(real(t), source, url) for url, (t, source) in links.items()])
+        return [(real(t), is_new) for t, is_new in targets]
 
     def add_link(self, job_id: int, source: str, url: str) -> None:
         self.q("INSERT INTO job_links (job_id, source, url) VALUES (%s, %s, %s) ON CONFLICT (url) DO NOTHING",
                job_id, source, url)
 
-    def keep_description(self, job_id: int, description: str) -> None:
-        self.q("UPDATE jobs SET description = %s WHERE id = %s AND description IS NULL", description, job_id)
+    def keep_descriptions(self, rows: list[tuple[int, str]]) -> None:
+        """(job id, description) for matched jobs; only fills ones that have none yet."""
+        with self.conn.cursor() as cur:
+            cur.executemany("UPDATE jobs SET description = %s WHERE id = %s AND description IS NULL",
+                            [(d, job_id) for job_id, d in rows])
 
-    def company_reposts(self, company_key: str) -> int:
-        return self.q("SELECT COALESCE(SUM(reposts), 0)::int AS n FROM jobs WHERE company_key = %s",
-                      company_key)[0]["n"]
+    def company_reposts(self, company_keys: list[str]) -> dict[str, int]:
+        return {r["company_key"]: r["n"] for r in self.q(
+            "SELECT company_key, COALESCE(SUM(reposts), 0)::int AS n FROM jobs WHERE company_key = ANY(%s) GROUP BY 1",
+            list(set(company_keys)))}
 
     # ------------------------------------------------------------ per-user matches
 
     def known_job_ids(self, user_id: str) -> set[int]:
         return {r["job_id"] for r in self.q("SELECT job_id FROM user_jobs WHERE user_id = %s", user_id)}
 
-    def add_user_job(self, user_id: str, job_id: int, score: int, reason: str, flags: list[str], status: str):
-        self.q("""
-            INSERT INTO user_jobs (user_id, job_id, score, reason, flags, status)
-            VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (user_id, job_id) DO NOTHING""",
-            user_id, job_id, score, reason[:300], flags, status)
+    def add_user_jobs(self, user_id: str, rows: list[tuple[int, int, str, list[str], str]]) -> None:
+        """(job id, score, reason, flags, status) for each newly scored job."""
+        with self.conn.cursor() as cur:
+            cur.executemany("""
+                INSERT INTO user_jobs (user_id, job_id, score, reason, flags, status)
+                VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (user_id, job_id) DO NOTHING""",
+                [(user_id, job_id, score, reason[:300], flags, status) for job_id, score, reason, flags, status in rows])
 
     def pending(self, user_id: str, min_score: int, limit: int) -> list[dict]:
         rows = self.q("""

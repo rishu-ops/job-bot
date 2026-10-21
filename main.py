@@ -51,25 +51,28 @@ def posts_due(user: dict) -> bool:
 def match_for_user(pg: PG, user_id: str, s: Settings, found: list[tuple[int, Job]]) -> int:
     """Score every job this user hasn't seen yet. Returns how many matched."""
     known = pg.known_job_ids(user_id)
-    matched = 0
-    for job_id, job in found:
-        if job_id in known:
-            continue
-        known.add(job_id)
+    unseen: dict[int, Job] = {}
+    for job_id, job in found:  # first sighting wins, like scoring them one by one
+        if job_id not in known:
+            unseen.setdefault(job_id, job)
+    reposts = pg.company_reposts([job.fingerprint.split("|")[0] for job in unseen.values()])
+    rows, descriptions = [], []
+    for job_id, job in unseen.items():
         reason, flags = reject_reason(job, s), []
         if not reason:
-            reason, flags = check(job, pg.company_reposts(job.fingerprint.split("|")[0]))
+            reason, flags = check(job, reposts.get(job.fingerprint.split("|")[0], 0))
         if reason:
-            pg.add_user_job(user_id, job_id, 0, reason, [], "rejected")
+            rows.append((job_id, 0, reason, [], "rejected"))
             continue
         points, why = score(job, s)
         points = max(0, points - FLAG_PENALTY * len(flags))
         status = "new" if points >= s.min_score else "rejected"
-        pg.add_user_job(user_id, job_id, points, why, flags, status)
+        rows.append((job_id, points, why, flags, status))
         if status == "new":
-            pg.keep_description(job_id, job.description)
-            matched += 1
-    return matched
+            descriptions.append((job_id, job.description))
+    pg.add_user_jobs(user_id, rows)
+    pg.keep_descriptions(descriptions)
+    return len(descriptions)
 
 
 def channels_for(user: dict) -> tuple[list[str], dict]:
@@ -113,8 +116,8 @@ def run(dry_run: bool) -> None:
     # Shared pool: every job once, with all its links
     pool: dict[str, tuple[int, Job]] = {}
     new_jobs = 0
-    for job in shared + [j for js in posts.values() for j in js]:
-        job_id, is_new = pg.upsert_job(job)
+    everything = shared + [j for js in posts.values() for j in js]
+    for job, (job_id, is_new) in zip(everything, pg.upsert_jobs(everything)):
         new_jobs += is_new
         pool.setdefault(job.fingerprint, (job_id, job))
     pg.commit()
