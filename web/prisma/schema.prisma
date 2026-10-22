@@ -100,8 +100,12 @@ model Profile {
   maxJobsPerAlert  Int       @default(10) @map("max_jobs_per_alert")
   postsEnabled     Boolean   @default(false) @map("posts_enabled")
   postsAreas       String[]  @map("posts_areas")
-  postsEveryHours  Int       @default(24) @map("posts_every_hours")
+  /// LinkedIn post searches: "we are hiring {role}", "{role} hiring {city}"; empty = the defaults
+  postsPhrases     String[]  @default([]) @map("posts_phrases")
+  postsEveryHours  Int       @default(12) @map("posts_every_hours")
   postsLastRunAt   DateTime? @map("posts_last_run_at")
+  /// where the next run continues when the phrases make more searches than fit in a day
+  postsCursor      Int       @default(0) @map("posts_cursor")
   paused           Boolean   @default(false)
   /// onsite | hybrid | remote — which work modes the user accepts
   workModes        String[]  @default(["onsite", "hybrid", "remote"]) @map("work_modes")

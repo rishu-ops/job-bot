@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 
 /** Chips input. Submits its values as a JSON array in a hidden input called `name`. */
 export function TagInput({
@@ -8,15 +8,19 @@ export function TagInput({
   defaultValue = [],
   placeholder,
   shortLabels = false,
+  onChange,
 }: {
   name: string;
   defaultValue?: string[];
   placeholder?: string;
   /** show "react|reactjs" as "react" (other spellings still count) */
   shortLabels?: boolean;
+  onChange?: (tags: string[]) => void;
 }) {
   const [tags, setTags] = useState<string[]>(defaultValue);
   const [draft, setDraft] = useState("");
+  // onChange should be stable (a state setter): it runs whenever the value changes
+  useEffect(() => onChange?.(tags), [tags, onChange]);
 
   function add(raw: string) {
     const parts = raw.split(",").map((t) => t.trim()).filter(Boolean);

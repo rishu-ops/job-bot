@@ -193,11 +193,43 @@ def from_ashby(s: Settings) -> list[Job]:
 
 
 # ---------------------------------------------------------------- LinkedIn posts
+# Search phrases when the user hasn't written their own: {role} = each job type, {city} = each posts area.
+# Tested: without a city or "india" most posts found are from abroad.
+DEFAULT_POST_PHRASES = ["we are hiring {role} {city}", "{role} hiring {city}", "hiring {role} india"]
+# Searches a day per user: Tavily's and Brave's free plans are ~1,000 a month. When the
+# phrases make more searches than that, each run does the next slice of them (posts_cursor).
+POSTS_DAILY_SEARCHES = 30
+POSTS_MONTHLY_CAP = 950
+POSTS_MAX_PER_RUN = 40
+
 _AUTHOR = re.compile(r"^(.+?)(?: on LinkedIn:?|['’]s Post| posted this| posted on the topic)\s*(.*)$", re.S)
 _POST_ID = re.compile(r"(?:activity|ugcPost|share)[-:](\d{19})")
+_TECH_ROLE = r"[A-Za-z.+/#\- ]{2,40}?(?:developer|engineer|programmer|sde|intern)s?"
 _HIRING_LINE = re.compile(
-    r"(?:hiring|looking for|opening for|vacancy for|required)\W+(?:an?\s+)?"
-    r"([A-Za-z.+/#\- ]{2,40}?(?:developer|engineer|programmer|sde))", re.I)
+    rf"(?:hiring|looking for|opening for|vacancy for|required)\W+(?:an?\s+)?({_TECH_ROLE})\b", re.I)
+# "Job Title: React Developer", "Role - Backend Engineer", "Position: SDE 1"
+_ROLE_LINE = re.compile(r"\b(?:job title|job role|role|position|designation|opening)\s*[:\-–]\s*([^\n|•]{3,60})", re.I)
+_ROLE_TAG = re.compile(r"#(\w{2,30}?)(developer|engineer)\b", re.I)
+# "Location: Noida", "📍 Bengaluru", "Based in Gurugram"
+_LOCATION_LINE = re.compile(r"(?:\b(?:job |work )?locations?\s*[:\-–|]|📍|\bbased (?:in|out of))\s*([^\n|•]{2,80})", re.I)
+# Where a label's value ends in a flattened snippet: the next "Experience:", "Salary:" ...
+_NEXT_LABEL = re.compile(
+    r"\s*📍.*|\s+(?:location|experience|exp|salary|ctc|package|job type|employment|work mode|mode|role|skills?|apply|email|mail|"
+    r"position|notice|qualification|education|budget|openings?|contact|immediate|required|we|interested)\b.*", re.I | re.S)
+# Posts from abroad rarely have a "Location:" line; these names in the text give them away
+_ABROAD = re.compile(
+    r"\b(dubai|abu dhabi|uae|saudi|riyadh|qatar|doha|kuwait|oman|bahrain|usa|united states|new york|"
+    r"san francisco|california|texas|canada|toronto|uk|united kingdom|london|ireland|germany|berlin|netherlands|"
+    r"amsterdam|france|paris|spain|portugal|lisbon|poland|europe|singapore|malaysia|australia|sydney|"
+    r"pakistan|lahore|karachi|islamabad|bangladesh|dhaka|sri lanka|nepal|nigeria|lagos|kenya|nairobi|egypt|cairo|"
+    r"ethiopia|philippines|manila|vietnam|indonesia|jakarta)\b", re.I)
+_ANYWHERE = re.compile(r"pan[\s-]?india|anywhere in india|multiple (?:locations|cities)", re.I)
+_REMOTE_WORDS = re.compile(r"\b(remote|work from home|wfh)\b", re.I)
+# Job seekers' posts ("open to work", "I'm looking for a frontend role") aren't openings
+_SEEKER = re.compile(
+    r"#?open\s?to\s?work|\bi(?:'m| am) (?:actively )?(?:looking|searching|seeking) for\b|"
+    r"\bseeking (?:a )?new (?:role|opportunit)", re.I)
+_HIRING = re.compile(r"\b(?:we(?:'re| are)\s+hiring|is hiring|#hiring|now hiring|hiring alert|urgent(?:ly)? hiring)\b", re.I)
 
 
 def _post_date(url: str) -> date | None:
@@ -208,11 +240,38 @@ def _post_date(url: str) -> date | None:
     return datetime.fromtimestamp((int(m.group(1)) >> 22) / 1000, timezone.utc).date()
 
 
-def _brave(term: str, area: str, key: str, usage: dict) -> list[dict]:
+def post_queries(s: Settings) -> list[str]:
+    """Every search the user's phrases make: {role} -> each job type, {city} -> each posts area
+    (or each of their cities). Same rules as postQueries() in web/src/lib/posts.ts."""
+    roles = [re.sub(r"\s+freshers?\b", "", r.search, flags=re.I).strip() for r in s.roles]
+    cities = s.posts_areas or [c for c in s.locations if c.lower() != "remote"]
+    queries: dict[str, str] = {}
+    for phrase in s.posts_phrases or DEFAULT_POST_PHRASES:
+        for role in roles if "{role}" in phrase else [""]:
+            for city in cities if "{city}" in phrase else [""]:
+                q = " ".join(phrase.replace("{role}", role).replace("{city}", city).split())
+                if q:
+                    queries.setdefault(q.lower(), q)
+    return list(queries.values())
+
+
+def plan_posts(queries: list[str], cursor: int, every_hours: int, used_this_month: int) -> tuple[list[str], int]:
+    """This run's searches and the cursor for the next run. When the phrases make more
+    searches than the daily budget, runs take turns through them."""
+    if not queries:
+        return [], 0
+    per_run = max(1, round(POSTS_DAILY_SEARCHES * every_hours / 24))
+    per_run = min(per_run, POSTS_MAX_PER_RUN, len(queries), max(0, POSTS_MONTHLY_CAP - used_this_month))
+    start = cursor % len(queries)
+    batch = (queries[start:] + queries[:start])[:per_run]
+    return batch, (start + per_run) % len(queries)
+
+
+def _brave(query: str, key: str, usage: dict) -> list[dict]:
     r = requests.get(
         "https://api.search.brave.com/res/v1/web/search",
         headers={"X-Subscription-Token": key, "Accept": "application/json"},
-        params={"q": f'site:linkedin.com/posts hiring "{term.replace(" Fresher", "")}" {area}', "count": 20,
+        params={"q": f"site:linkedin.com/posts {query}", "count": 20,
                 "freshness": "pw",
                 "country": "IN", "extra_snippets": "true"},
         timeout=30,
@@ -225,15 +284,14 @@ def _brave(term: str, area: str, key: str, usage: dict) -> list[dict]:
             for x in (r.json().get("web") or {}).get("results", [])]
 
 
-def _tavily(term: str, area: str, key: str, usage: dict) -> list[dict]:
+def _tavily(query: str, key: str, usage: dict) -> list[dict]:
     r = requests.post(
         "https://api.tavily.com/search",
         headers={"Authorization": f"Bearer {key}"},
-        # Tested phrasing: plain words, ONE city, "share your resume" -> mostly LinkedIn posts.
-        # Several cities in one query or quoted phrases returned no posts.
-        json={"query": f"hiring {term.lower()} {area.lower()} share your resume",
-              "search_depth": "basic", "max_results": 20,
-              "include_domains": ["linkedin.com"], "time_range": "week"},
+        # linkedin.com/posts, not linkedin.com: the whole site returns mostly /jobs/ listing pages.
+        # "week", not "day": posts take a few days to be indexed, so "day" finds almost nothing local
+        json={"query": query, "search_depth": "basic", "max_results": 20,
+              "include_domains": ["linkedin.com/posts"], "time_range": "week"},
         timeout=30,
     )
     r.raise_for_status()
@@ -244,7 +302,38 @@ def _tavily(term: str, area: str, key: str, usage: dict) -> list[dict]:
 SEARCH_PROVIDERS = {"tavily": _tavily, "brave": _brave}
 
 
-def from_linkedin_posts(s: Settings, usage: dict | None = None) -> list[Job]:
+def _post_title(rest: str, text: str, tags: str) -> str:
+    # "#hiring We are hiring a React Developer" -> shortest match: "React Developer"
+    no_tags = re.sub(r"#\w+", " ", f"{rest} {text}")
+    titles = sorted((g.strip() for g in _HIRING_LINE.findall(no_tags)), key=len)
+    if titles:
+        return titles[0]
+    m = _ROLE_LINE.search(f"{rest}\n{text}")
+    if m and (title := _NEXT_LABEL.sub("", m.group(1)).strip(" .,:;-–")):
+        return title
+    # "#merndeveloper" in the post or its link -> "mern developer"
+    m = _ROLE_TAG.search(f"{rest} {text} {tags.replace(' ', ' #')}")
+    if m:
+        return f"{m.group(1)} {m.group(2)}"
+    # no clear title: the post's own first line, so skip words still apply
+    first = rest.strip(": ") or re.split(r"[.!\n]", text.strip())[0]
+    return _NEXT_LABEL.sub("", first).strip(" .,:;-–…") or first
+
+
+def _post_location(text: str, s: Settings) -> tuple[str, bool]:
+    """(location, is_remote). A "Location: ..." line wins, so posts for other cities get filtered out."""
+    m = _LOCATION_LINE.search(text)
+    if m:
+        where = _NEXT_LABEL.sub("", m.group(1)).strip(" .,:;-–()")
+        if _ANYWHERE.search(where):
+            return "", False
+        remote = bool(_REMOTE_WORDS.search(where))
+        return city_in_text(where, s) or ("Remote" if remote else where[:60]), remote
+    abroad = _ABROAD.search(text)
+    return city_in_text(text, s) or (abroad.group(1).title() if abroad else ""), bool(_REMOTE_WORDS.search(text))
+
+
+def from_linkedin_posts(s: Settings, queries: list[str], usage: dict | None = None) -> list[Job]:
     """LinkedIn hiring posts via a search API (Tavily or Brave, the user's own key).
     `usage` collects the number of requests made and rate-limit info."""
     usage = {} if usage is None else usage
@@ -254,45 +343,42 @@ def from_linkedin_posts(s: Settings, usage: dict | None = None) -> list[Job]:
     search = SEARCH_PROVIDERS[provider]
     jobs, seen = [], set()
     cutoff = date.today() - timedelta(days=s.posts_max_age_days)
-    for role in s.roles:
-        term = role.search
-        for area in s.posts_areas:
-            usage["requests"] = usage.get("requests", 0) + 1
-            try:
-                results = search(term, area, key, usage)
-            except requests.RequestException as e:
-                log.warning("%s search '%s' @ %s failed: %s", provider, term, area, e)
-                record("linkedin_post", error=f"{provider}: {e}")
+    for query in queries:
+        usage["requests"] = usage.get("requests", 0) + 1
+        try:
+            results = search(query, key, usage)
+        except requests.RequestException as e:
+            log.warning("%s search '%s' failed: %s", provider, query, e)
+            record("linkedin_post", error=f"{provider}: {e}")
+            continue
+        kept = 0
+        for res in results:
+            url = res.get("url", "").split("?")[0]
+            posted = _post_date(url)
+            if "/posts/" not in url or url in seen or (posted and posted < cutoff):
                 continue
-            kept = 0
-            for res in results:
-                url = res.get("url", "").split("?")[0]
-                posted = _post_date(url)
-                if "/posts/" not in url or url in seen or (posted and posted < cutoff):
-                    continue
-                seen.add(url)
-                text = _TAGS.sub("", html.unescape(res["text"]))
-                head = _TAGS.sub("", html.unescape(res.get("title", "")))
-                # Titles: "Name on LinkedIn: text" (Brave) or "Name's Post" / "Name posted this" (Tavily)
-                m_author = _AUTHOR.match(head)
-                author, rest = (m_author.group(1), m_author.group(2)) if m_author else ("", head)
-                # The post URL carries its hashtags: /posts/user_hiring-react-javascript-activity-…
-                slug = re.search(r"/posts/[^_/]+_(.+?)-(?:activity|ugcpost|share)", url, re.I)
-                tags = "\nTags: " + " ".join(re.split(r"[-_]", slug.group(1))) if slug else ""
-                # "#hiring We are hiring a React Developer" -> shortest match: "React Developer"
-                no_tags = re.sub(r"#\w+", " ", f"{rest} {text}")
-                titles = sorted((g.strip() for g in _HIRING_LINE.findall(no_tags)), key=len)
-                jobs.append(Job(
-                    # no "hiring a ___ developer" phrase: use the post's own first line, so skip words still apply
-                    title=(titles[0] if titles else rest.strip(": ") or re.split(r"[.!\n]", text.strip())[0])[:90],
-                    company=f"{author.strip()} (LinkedIn post)" if author.strip() else "LinkedIn post",
-                    location=city_in_text(f"{rest} {text}", s),
-                    url=url, source="linkedin_post", description=f"{rest}\n{text}{tags}",
-                    date_posted=posted, uid="post|" + (_POST_ID.search(url) or re.search(".*", url)).group(0),
-                ))
-                kept += 1
-            log.info("posts '%s' @ %s: %d new", term, area, kept)
-            record("linkedin_post", jobs=kept)
+            seen.add(url)
+            text = _TAGS.sub("", html.unescape(res["text"]))
+            head = _TAGS.sub("", html.unescape(res.get("title", "")))
+            if _SEEKER.search(f"{head} {text}") and not _HIRING.search(f"{head} {text}"):
+                continue
+            # Titles: "Name on LinkedIn: text" (Brave) or "Name's Post" / "Name posted this" (Tavily)
+            m_author = _AUTHOR.match(head)
+            author, rest = (m_author.group(1), m_author.group(2)) if m_author else ("", head)
+            # The post URL carries its hashtags: /posts/user_hiring-react-javascript-activity-…
+            slug = re.search(r"/posts/[^_/]+_(.+?)-(?:activity|ugcpost|share)", url, re.I)
+            tags = " ".join(re.split(r"[-_]", slug.group(1))) if slug else ""
+            location, remote = _post_location(f"{rest}\n{text}", s)
+            jobs.append(Job(
+                title=_post_title(rest, text, tags)[:90],
+                company=f"{author.strip()} (LinkedIn post)" if author.strip() else "LinkedIn post",
+                location=location, is_remote=remote,
+                url=url, source="linkedin_post", description=f"{rest}\n{text}" + (f"\nTags: {tags}" if tags else ""),
+                date_posted=posted, uid="post|" + (_POST_ID.search(url) or re.search(".*", url)).group(0),
+            ))
+            kept += 1
+        log.info("posts '%s': %d new", query, kept)
+        record("linkedin_post", jobs=kept)
     return jobs
 
 

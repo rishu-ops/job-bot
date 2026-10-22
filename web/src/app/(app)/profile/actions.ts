@@ -33,6 +33,11 @@ const ProfileInput = z.object({
   skills: list,
   excludeWords: list,
   postsAreas: list,
+  postsPhrases: z
+    .string()
+    .transform((s) => JSON.parse(s || "[]"))
+    .pipe(z.array(z.string().trim().min(3, "Search phrases need at least 3 letters").max(100)).max(20))
+    .optional(),
   workModes: list
     .pipe(z.array(z.enum(["onsite", "hybrid", "remote"])).min(1, "Pick at least one work mode"))
     .optional(),
@@ -84,6 +89,7 @@ export async function saveProfile(_prev: SaveState, form: FormData): Promise<Sav
     skills: p.skills.map((s) => s.toLowerCase()),
     excludeWords: p.excludeWords.map((s) => s.toLowerCase()),
     postsAreas: p.postsAreas,
+    ...(p.postsPhrases && { postsPhrases: [...new Set(p.postsPhrases)] }),
     experienceYears: p.experienceYears,
     maxRequiredYears: p.maxRequiredYears,
     minScore: p.minScore,

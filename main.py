@@ -19,7 +19,7 @@ from dotenv import load_dotenv
 
 from jobbot import collectors
 from jobbot import mailer
-from jobbot.collectors import collect_shared, from_linkedin_posts
+from jobbot.collectors import collect_shared, from_linkedin_posts, plan_posts, post_queries
 from jobbot.config import ROOT, Role, Settings, settings_from_profile
 from jobbot.keys import decrypt
 from jobbot.models import Job
@@ -110,11 +110,18 @@ def run(dry_run: bool) -> None:
     for u in users:
         s = settings[u["id"]]
         if s.posts_enabled and u["search_key"] and posts_due(u):
+            used = pg.api_usage_this_month(u["id"], u["search_provider"])
+            queries, cursor = plan_posts(post_queries(s), u["posts_cursor"], s.posts_every_hours, used)
+            pg.release()
+            if not queries:
+                log.warning("%s: no LinkedIn post searches left this month (%d used)", u["email"], used)
+                collectors.record("linkedin_post", error=f"monthly limit reached: {used} searches used")
+                continue
             usage: dict = {}
-            posts[u["id"]] = from_linkedin_posts(s, usage)
+            posts[u["id"]] = from_linkedin_posts(s, queries, usage)
             pg.add_api_usage(u["id"], u["search_provider"], usage.get("requests", 0),
                              usage.get("remaining"), usage.get("limit"))
-            pg.mark_posts_run(u["id"])
+            pg.mark_posts_run(u["id"], cursor)
             pg.release()
 
     # Shared pool: every job once, with all its links

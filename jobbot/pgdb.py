@@ -79,8 +79,15 @@ class PG:
             boards.setdefault(b["ats"], {})[b["name"]] = b["slug"]
         return boards
 
-    def mark_posts_run(self, user_id: str) -> None:
-        self.q("UPDATE profiles SET posts_last_run_at = %s WHERE user_id = %s", _now(), user_id)
+    def mark_posts_run(self, user_id: str, cursor: int) -> None:
+        self.q("UPDATE profiles SET posts_last_run_at = %s, posts_cursor = %s WHERE user_id = %s",
+               _now(), cursor, user_id)
+
+    def api_usage_this_month(self, user_id: str, provider: str) -> int:
+        today = _now().date()
+        rows = self.q("SELECT COALESCE(SUM(requests), 0) AS n FROM api_usage WHERE user_id = %s AND provider = %s "
+                      "AND day >= %s", user_id, provider, today.replace(day=1))
+        return int(rows[0]["n"])
 
     def add_api_usage(self, user_id: str, provider: str, requests: int, remaining: str | None, limit: str | None):
         self.q("""

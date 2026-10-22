@@ -87,7 +87,7 @@ export function Wizard({ firstName }: { firstName: string }) {
       maxRequiredYears: maxYears || "2",
       minScore: "60",
       maxJobsPerAlert: "10",
-      postsEveryHours: "24",
+      postsEveryHours: "12",
       minSalaryLpa: minSalary,
       description,
       resumeText: resume?.text ?? "",

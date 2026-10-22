@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Role } from "@/lib/types";
 
 /** Edit the list of job types. Submits them as JSON in a hidden "roles" input. */
-export function RoleEditor({ defaultValue }: { defaultValue: Role[] }) {
+export function RoleEditor({ defaultValue, onChange }: { defaultValue: Role[]; onChange?: (roles: Role[]) => void }) {
   const [roles, setRoles] = useState<Role[]>(defaultValue.length ? defaultValue : [{ search: "", titleWords: [] }]);
+  // onChange should be stable (a state setter): it runs whenever the value changes
+  useEffect(() => onChange?.(roles), [roles, onChange]);
 
   const update = (i: number, patch: Partial<Role>) =>
     setRoles((prev) => prev.map((r, j) => (j === i ? { ...r, ...patch } : patch.main ? { ...r, main: false } : r)));

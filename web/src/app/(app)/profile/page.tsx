@@ -2,7 +2,7 @@ import { PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import type { Role } from "@/lib/types";
-import { ProfileForm } from "./profile-form";
+import { ProfileEditor } from "./profile-form";
 import { ResumeCard } from "./resume-card";
 
 // Starting values for a brand-new profile
@@ -12,12 +12,13 @@ const STARTER = {
   skills: ["react|react.js|reactjs", "javascript|js", "typescript|ts"],
   excludeWords: ["senior", "sr", "lead", "principal", "manager", "intern", "internship", "contract"],
   postsAreas: [] as string[],
+  postsPhrases: [] as string[],
   experienceYears: 1,
   maxRequiredYears: 3,
   minScore: 60,
   maxJobsPerAlert: 10,
   postsEnabled: false,
-  postsEveryHours: 24,
+  postsEveryHours: 12,
   paused: false,
   workModes: ["onsite", "hybrid", "remote"],
   minSalaryLpa: null as number | null,
@@ -43,8 +44,8 @@ export default async function ProfilePage() {
       <div className="mb-5">
         <ResumeCard fileName={profile?.resumeFileName ?? null} currentSkills={profile?.skills ?? []} />
       </div>
-      {/* key: re-mount after saves elsewhere (e.g. resume skills) so the form shows fresh values */}
-      <ProfileForm key={profile?.updatedAt.toISOString() ?? "new"} initial={initial} />
+      {/* version: re-mount after saves (here or e.g. resume skills) so the form shows fresh values */}
+      <ProfileEditor version={profile?.updatedAt.toISOString() ?? "new"} initial={initial} />
     </>
   );
 }

@@ -12,6 +12,7 @@ type NavItem = { href: string; label: string; icon: IconName; children?: { key: 
 const NAV: NavItem[] = [
   { href: "/", label: "Dashboard", icon: "dashboard" },
   { href: "/jobs", label: "Jobs", icon: "briefcase", children: JOB_TABS.map(({ key, label }) => ({ key, label })) },
+  { href: "/posts", label: "LinkedIn posts", icon: "megaphone" },
   { href: "/profile", label: "Job profile", icon: "user" },
   { href: "/notifications", label: "Notifications", icon: "bell" },
   { href: "/email", label: "Email to HR", icon: "mail" },

@@ -3,7 +3,9 @@ import { PageHeader } from "@/components/page-header";
 import { SourceHealth } from "@/components/source-health";
 import { db } from "@/lib/db";
 import { lastDays, sourceHealth } from "@/lib/data";
+import { postQueries, postsPlan } from "@/lib/posts";
 import { requireUser } from "@/lib/session";
+import type { Role } from "@/lib/types";
 import { deleteKey } from "./actions";
 import { KeyForm } from "./key-form";
 
@@ -38,9 +40,9 @@ export default async function KeysPage() {
 
   // The worker uses Tavily if saved, otherwise Brave
   const active = keys.find((k) => k.provider === "tavily") ?? keys.find((k) => k.provider === "brave");
-  const roles = Array.isArray(profile?.roles) ? profile.roles.length : 0;
-  const perRun = roles * (profile?.postsAreas.length ?? 0);
-  const perMonth = profile?.postsEnabled ? Math.round(perRun * (24 / (profile.postsEveryHours || 24)) * 30) : 0;
+  const roles = Array.isArray(profile?.roles) ? (profile.roles as Role[]).map((r) => r.search) : [];
+  const searches = profile ? postQueries(profile.postsPhrases, roles, profile.postsAreas, profile.locations).length : 0;
+  const { perRun, perMonth } = postsPlan(searches, profile?.postsEveryHours || 12);
   const recent = lastDays(14).filter((d) => d >= monthStart.toISOString().slice(0, 10));
 
   return (
@@ -60,7 +62,7 @@ export default async function KeysPage() {
           <>No search key yet, so LinkedIn posts are off. Add a Tavily key below (free, no card).{" "}</>
         )}
         {profile?.postsEnabled
-          ? `Your job profile uses about ${perRun} searches per run, ≈ ${perMonth.toLocaleString()} a month.`
+          ? `Your search phrases use ${perRun} searches per run, ≈ ${perMonth.toLocaleString()} a month.`
           : "LinkedIn posts are turned off in your job profile."}
       </p>
 

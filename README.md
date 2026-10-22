@@ -55,8 +55,10 @@ journalctl --user -u job-radar-web -f                 # website logs
 - **Dashboard** — matches this week, applied/interview counts, jobs found per day, top matches, site health
 - **Jobs** — every match with score, HR email/phone, ⚠️ warnings and apply links; set
   Applied / Interview / Offer / Not interested
+- **LinkedIn posts** — “we're hiring” posts that match, newest first: who posted, when, the post text,
+  HR email/phone, a link to the post and *Email HR with my resume*; filter to the last 24 hours / 3 days / week
 - **Job profile** — job types (main one, freshers-only), cities, skills, experience, skip words,
-  alert settings, LinkedIn posts
+  alert settings, LinkedIn post search phrases
 - **Notifications** — turn on ntfy, scan the QR code with your phone, send a test
 - **Email to HR** — connect your own mailbox (Gmail app password, or any SMTP server), write an email
   template, and send your resume to the HR email found in a job post. Each job with an HR email gets an
@@ -103,3 +105,8 @@ imported once with `python main.py --import EMAIL` and is no longer read.
 - The website service uses the Node.js from nvm (`~/.nvm/versions/node/v22.23.2`). If you switch
   Node versions, update `~/.config/systemd/user/job-radar-web.service`.
 - LinkedIn posts use the user's Tavily key (1,000 free searches/month, no card) or, if no Tavily key, Brave.
+  Each search phrase (`we are hiring {role} {city}`) is expanded for every job type and city and searched
+  on `linkedin.com/posts` only, over the past week (posts take a few days to be indexed, so "past day"
+  finds almost nothing). The worker spends at most ~30 searches a day per user (950 a month); when the
+  phrases make more than fit in one run, runs take turns through them (`profiles.posts_cursor`).
+  A post's "Location:" line, or a place abroad named in it, is used to filter out other cities.

@@ -5,6 +5,7 @@ import { RoleEditor } from "@/components/role-editor";
 import { TagInput } from "@/components/tag-input";
 import type { Role } from "@/lib/types";
 import { saveProfile, type SaveState } from "./actions";
+import { PostSearches } from "./post-searches";
 
 type Initial = {
   roles: Role[];
@@ -12,6 +13,7 @@ type Initial = {
   skills: string[];
   excludeWords: string[];
   postsAreas: string[];
+  postsPhrases: string[];
   experienceYears: number;
   maxRequiredYears: number;
   minScore: number;
@@ -40,9 +42,23 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-export function ProfileForm({ initial }: { initial: Initial }) {
+/** The save state lives here, outside the form: the form re-mounts (new `version`) after every save to show
+ *  the saved values, and would otherwise lose its "Saved ✓". */
+export function ProfileEditor({ initial, version }: { initial: Initial; version: string }) {
   const [state, action, pending] = useActionState<SaveState, FormData>(saveProfile, {});
+  return <ProfileForm key={version} initial={initial} action={action} state={state} pending={pending} />;
+}
+
+function ProfileForm({ initial, action, state, pending }: {
+  initial: Initial;
+  action: (form: FormData) => void;
+  state: SaveState;
+  pending: boolean;
+}) {
   const [modes, setModes] = useState<string[]>(initial.workModes);
+  // the LinkedIn post searches are built from these, so keep them live
+  const [roles, setRoles] = useState<Role[]>(initial.roles);
+  const [cities, setCities] = useState<string[]>(initial.locations);
 
   return (
     <form action={action} className="space-y-5">
@@ -56,12 +72,12 @@ export function ProfileForm({ initial }: { initial: Initial }) {
         title="Job types"
         hint="Each one is searched separately. A job title containing any of its title words counts as that type."
       >
-        <RoleEditor defaultValue={initial.roles} />
+        <RoleEditor defaultValue={initial.roles} onChange={setRoles} />
       </Section>
 
       <Section title="Where & how" hint="Cities to search in, and the work modes you accept.">
         <TagInput name="locations" defaultValue={initial.locations.filter((l) => l.toLowerCase() !== "remote")}
-          placeholder="Type a city and press Enter" />
+          placeholder="Type a city and press Enter" onChange={setCities} />
         <input type="hidden" name="workModes" value={JSON.stringify(modes)} />
         <div className="mt-4 flex flex-wrap gap-4 text-sm">
           {WORK_MODES.map((m) => (
@@ -127,24 +143,14 @@ export function ProfileForm({ initial }: { initial: Initial }) {
 
       <Section
         title="LinkedIn hiring posts"
-        hint="“We're hiring” posts, found with your own search key (Tavily is free; add it under API keys)."
+        hint="Real “we're hiring” posts from the past week, found with your own search key (Tavily is free; add it under API keys)."
       >
         <label className="mb-4 flex items-center gap-2 text-sm">
           <input type="checkbox" name="postsEnabled" defaultChecked={initial.postsEnabled} />
           Search LinkedIn posts
         </label>
-        <div className="grid gap-4 sm:grid-cols-[1fr_200px]">
-          <div>
-            <label className="label">Search areas</label>
-            <TagInput name="postsAreas" defaultValue={initial.postsAreas} placeholder="Gurgaon" />
-            <p className="hint">One city per entry (several cities in one entry find nothing). Each city × job type = 1 search.</p>
-          </div>
-          <div>
-            <label className="label" htmlFor="postsEveryHours">Search every (hours)</label>
-            <input id="postsEveryHours" name="postsEveryHours" type="number" min={6} max={168}
-              defaultValue={initial.postsEveryHours} className="input" />
-          </div>
-        </div>
+        <PostSearches phrases={initial.postsPhrases} areas={initial.postsAreas} everyHours={initial.postsEveryHours}
+          roles={roles.map((r) => r.search).filter((r) => r.trim())} cities={cities} />
       </Section>
 
       <div className="sticky bottom-0 -mx-1 flex items-center gap-3 bg-bg/90 px-1 py-3 backdrop-blur">
