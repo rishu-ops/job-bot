@@ -7,13 +7,13 @@ import { JOB_TABS } from "@/lib/types";
 import { Icon, Logo, type IconName } from "./icons";
 import { SignOutButton } from "./sign-out-button";
 
-type NavItem = { href: string; label: string; icon: IconName; children?: { key: string; label: string }[] };
+type NavItem = { href: string; label: string; icon: IconName; section?: string; children?: { key: string; label: string }[] };
 
 const NAV: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: "dashboard" },
+  { href: "/", label: "Dashboard", icon: "dashboard", section: "Main" },
   { href: "/jobs", label: "Jobs", icon: "briefcase", children: JOB_TABS.map(({ key, label }) => ({ key, label })) },
   { href: "/posts", label: "LinkedIn posts", icon: "megaphone" },
-  { href: "/profile", label: "Job profile", icon: "user" },
+  { href: "/profile", label: "Job profile", icon: "user", section: "Settings" },
   { href: "/notifications", label: "Notifications", icon: "bell" },
   { href: "/email", label: "Email to HR", icon: "mail" },
   { href: "/keys", label: "API keys & usage", icon: "key" },
@@ -82,20 +82,29 @@ function Nav({ onNavigate }: { onNavigate: () => void }) {
     <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-2 text-sm">
       {NAV.map((item) => {
         const active = isActive(path, item.href);
-        const row = `flex items-center gap-2.5 rounded-lg px-3 py-2 ${
-          active && !item.children ? "bg-nav-active font-medium text-white" : "text-text/85 hover:bg-surface-2 hover:text-text"
+        const row = `flex items-center gap-2.5 rounded-xl px-3 py-2 transition ${
+          active && !item.children
+            ? "bg-nav-active font-medium text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.06)] [&>svg]:text-accent"
+            : "text-muted hover:bg-white/[0.04] hover:text-text"
         }`;
+        const heading = item.section && (
+          <p className="px-3 pb-1.5 pt-4 text-[11px] font-medium uppercase tracking-wider text-muted/70 first:pt-1">{item.section}</p>
+        );
         if (!item.children) {
           return (
-            <Link key={item.href} href={item.href} onClick={onNavigate} className={row}>
-              <Icon name={item.icon} />
-              {item.label}
-            </Link>
+            <div key={item.href}>
+              {heading}
+              <Link href={item.href} onClick={onNavigate} className={row}>
+                <Icon name={item.icon} />
+                {item.label}
+              </Link>
+            </div>
           );
         }
         const isOpen = !collapsed.includes(item.href);
         return (
           <div key={item.href}>
+            {heading}
             <button
               type="button"
               onClick={() => setCollapsed((c) => (isOpen ? [...c, item.href] : c.filter((h) => h !== item.href)))}
@@ -116,8 +125,8 @@ function Nav({ onNavigate }: { onNavigate: () => void }) {
                       href={`${item.href}?tab=${c.key}`}
                       onClick={onNavigate}
                       aria-current={on ? "page" : undefined}
-                      className={`block rounded-lg py-1.5 pl-10 pr-3 ${
-                        on ? "bg-nav-active font-medium text-white" : "text-muted hover:bg-surface-2 hover:text-text"
+                      className={`ml-5 block rounded-xl border-l border-border py-1.5 pl-5 pr-3 transition ${
+                        on ? "bg-nav-active font-medium text-white" : "text-muted hover:bg-white/[0.04] hover:text-text"
                       }`}
                     >
                       {c.label}

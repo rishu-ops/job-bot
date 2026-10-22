@@ -8,7 +8,7 @@ export function SourceHealth({ health }: { health: Health }) {
   const { lastRun, sources } = health;
   return (
     <Panel
-      className="mt-5"
+      className="mt-4"
       title="Job sites"
       action={
         <span className="text-xs text-muted">

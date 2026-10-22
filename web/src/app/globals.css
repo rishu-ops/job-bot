@@ -1,27 +1,27 @@
 @import "tailwindcss";
 
-/* Dark dashboard theme (OneSignal-style): near-black canvas, lavender accent, indigo highlights */
+/* Dark dashboard theme: black canvas, soft charcoal cards, violet accent with glow, lime for good news */
 :root {
   color-scheme: dark;
-  --bg: #0f0f11;
-  --sidebar: #141417;
-  --surface: #18181b;
-  --surface-2: #222226;
-  --border: #2c2c31;
-  --text: #ececf1;
-  --muted: #9b9ba7;
-  --accent: #a497ff;
-  --accent-fg: #15112e;
-  --accent-soft: #26215c;
-  --nav-active: #2c2788;
+  --bg: #050507;
+  --sidebar: #0a0a0d;
+  --surface: #111115;
+  --surface-2: #1b1b21;
+  --border: #24242c;
+  --text: #f2f2f6;
+  --muted: #8d8d9b;
+  --accent: #9b7bff;
+  --accent-fg: #ffffff;
+  --accent-soft: #221a45;
+  --nav-active: #1d1d25;
   --info: #5ea8ff;
-  --info-soft: #132a47;
-  --good: #4ade80;
-  --good-soft: #12301e;
+  --info-soft: #102640;
+  --good: #a3e635;
+  --good-soft: #1f2d0b;
   --warn: #f5a524;
-  --warn-soft: #3a2a0d;
-  --bad: #f87171;
-  --bad-soft: #3d1717;
+  --warn-soft: #33250b;
+  --bad: #ff5a3c;
+  --bad-soft: #3a130c;
 }
 
 @theme inline {
@@ -49,25 +49,29 @@
 }
 
 body {
-  background: var(--bg);
+  background:
+    radial-gradient(900px 500px at 85% -10%, rgb(155 123 255 / 0.10), transparent 60%),
+    radial-gradient(700px 400px at -10% 110%, rgb(155 123 255 / 0.06), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
   color: var(--text);
 }
 
-/* Shared form controls */
+/* Shared form controls and surfaces (used on every page) */
 @utility input {
-  @apply w-full rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text outline-none placeholder:text-muted focus:border-accent focus:ring-2 focus:ring-accent/25;
+  @apply w-full rounded-xl border border-border bg-black/40 px-3.5 py-2.5 text-sm text-text outline-none transition placeholder:text-muted hover:border-white/15 focus:border-accent focus:ring-4 focus:ring-accent/15;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
 }
 @utility btn-primary {
-  @apply btn bg-accent text-accent-fg hover:brightness-110;
+  @apply btn bg-gradient-to-b from-[#a68bff] to-[#7c55f5] text-accent-fg shadow-[0_0_0_1px_rgb(255_255_255/0.08)_inset,0_8px_24px_-8px_rgb(155_123_255/0.7)] hover:brightness-110;
 }
 @utility btn-ghost {
-  @apply btn border border-border bg-surface text-text hover:bg-surface-2;
+  @apply btn border border-border bg-surface-2/60 text-text hover:border-white/15 hover:bg-surface-2;
 }
 @utility card {
-  @apply rounded-xl border border-border bg-surface;
+  @apply rounded-[20px] border border-border bg-surface shadow-[0_1px_0_0_rgb(255_255_255/0.04)_inset];
 }
 @utility label {
   @apply mb-1.5 block text-sm font-medium text-text;
@@ -77,5 +81,5 @@ body {
 }
 /* Small count pill, e.g. next to a tab label */
 @utility badge {
-  @apply rounded-md bg-surface-2 px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted;
+  @apply rounded-full bg-white/[0.06] px-2 py-0.5 text-xs font-medium tabular-nums text-muted;
 }

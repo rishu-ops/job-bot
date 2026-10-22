@@ -1,8 +1,10 @@
 import Link from "next/link";
-import { DailyBars, Panel, Pipeline, StatTile } from "@/components/charts";
+import { Icon } from "@/components/icons";
+import { DailyBars, Panel, Pipeline } from "@/components/charts";
 import { JobTable } from "@/components/job-table";
 import { PageHeader } from "@/components/page-header";
 import { SourceHealth } from "@/components/source-health";
+import { InsightCard, Notice, StatCard } from "@/components/ui";
 import { db } from "@/lib/db";
 import { daysAgo, jobRowSelect, matchesPerDay, sourceHealth, toJobRows } from "@/lib/data";
 import { requireUser } from "@/lib/session";
@@ -12,7 +14,7 @@ export default async function DashboardPage() {
   const weekAgo = daysAgo(7);
   const matched = { userId: user.id, status: { not: "rejected" } };
 
-  const [profile, channel, counts, newThisWeek, newLastWeek, top, perDay, health] = await Promise.all([
+  const [profile, channel, counts, newThisWeek, newLastWeek, top, perDay, health, postsThisWeek] = await Promise.all([
     db.profile.findUnique({ where: { userId: user.id }, select: { paused: true } }),
     db.notificationChannel.findFirst({ where: { userId: user.id, enabled: true } }),
     db.userJob.groupBy({ by: ["status"], where: { userId: user.id }, _count: true }),
@@ -26,42 +28,50 @@ export default async function DashboardPage() {
     }),
     matchesPerDay(user.id),
     sourceHealth(),
+    db.userJob.count({ where: { ...matched, createdAt: { gte: weekAgo }, job: { links: { some: { source: "linkedin_post" } } } } }),
   ]);
   const count = (...s: string[]) => counts.filter((c) => s.includes(c.status)).reduce((n, c) => n + c._count, 0);
   const applied = count("applied", "interview", "offer");
 
   return (
     <>
-      <PageHeader title="Dashboard" description={<>Hi {user.name.split(" ")[0]} 👋 Here&apos;s what the bot has found for you.</>} />
+      <PageHeader
+        title={`Welcome back, ${user.name.split(" ")[0]}!`}
+        description="Here's what the bot has found for you."
+        action={<Link href="/posts" className="btn-primary"><Icon name="megaphone" className="h-4 w-4" />LinkedIn posts</Link>}
+      />
 
-      {!channel && (
-        <Link href="/notifications" className="mb-5 flex items-center justify-between rounded-lg border border-accent/30 bg-accent-soft px-4 py-3 text-sm text-accent hover:brightness-110">
-          <span>Turn on phone notifications to get new jobs instantly.</span>
-          <span aria-hidden>→</span>
-        </Link>
-      )}
+      {!channel && <Notice href="/notifications">Turn on phone notifications to get new jobs instantly.</Notice>}
       {profile?.paused && (
-        <p className="mb-5 rounded-lg border border-warn/30 bg-warn-soft px-4 py-3 text-sm text-warn">
-          ▲ Your searches are paused. Un-pause them in your <Link href="/profile" className="underline">job profile</Link>.
-        </p>
+        <Notice tone="warn" href="/profile">▲ Your searches are paused. Un-pause them in your job profile.</Notice>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <StatTile label="New matches this week" value={newThisWeek} delta={{ change: newThisWeek - newLastWeek, period: "last week" }} />
-        <StatTile label="Waiting to apply" value={count("new", "notified")} />
-        <StatTile label="Applied" value={count("applied")} />
-        <StatTile label="Interviews & offers" value={count("interview", "offer")} />
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <StatCard icon="sparkle" label="New matches this week" value={newThisWeek} change={newThisWeek - newLastWeek}
+          hint="vs last week" href="/jobs" />
+        <StatCard icon="inbox" label="Waiting to apply" value={count("new", "notified")} href="/jobs?tab=matches" />
+        <StatCard icon="send" label="Applied" value={count("applied")} href="/jobs?tab=applied" />
+        <StatCard icon="trophy" label="Interviews & offers" value={count("interview", "offer")} href="/jobs?tab=interview" />
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-3">
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Panel
           className="lg:col-span-2"
-          title="Matching jobs found per day"
-          action={<span className="rounded-md border border-border px-2.5 py-1 text-xs text-muted">Last 14 days</span>}
+          title="Matching jobs per day"
+          action={<span className="rounded-full border border-border px-3 py-1 text-xs text-muted">Last 14 days</span>}
           footer={{ href: "/jobs", label: "View all jobs" }}
         >
           <DailyBars title="Matching jobs found per day" data={perDay} />
         </Panel>
+        <div className="grid gap-4">
+          <InsightCard label="LinkedIn posts" href="/posts" progress={Math.min(1, postsThisWeek / Math.max(1, newThisWeek))}>
+            <span className="rounded-full border-2 border-white/80 px-2">{postsThisWeek}</span> hiring{" "}
+            {postsThisWeek === 1 ? "post" : "posts"} matched you this week. Contact the posters directly.
+          </InsightCard>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Panel title="Application pipeline" footer={{ href: "/jobs?tab=applied", label: "Track applications" }}>
           <Pipeline
             stages={[
@@ -72,9 +82,8 @@ export default async function DashboardPage() {
             ]}
           />
         </Panel>
-      </div>
 
-      <Panel className="mt-5" title="Top matches this week" footer={{ href: "/jobs", label: "View all matches" }}>
+        <Panel className="lg:col-span-2" title="Top matches this week" footer={{ href: "/jobs", label: "View all matches" }}>
         {top.length ? (
           <div className="-mx-5 -mb-5 border-t border-border">
             <JobTable rows={toJobRows(top)} />
@@ -83,6 +92,7 @@ export default async function DashboardPage() {
           <p className="py-6 text-center text-sm text-muted">No matches this week yet.</p>
         )}
       </Panel>
+      </div>
 
       <SourceHealth health={health} />
     </>
