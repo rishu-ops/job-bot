@@ -47,6 +47,8 @@ def merged_search(all_settings: list[Settings], boards: dict) -> Settings:
 
 def posts_due(user: dict) -> bool:
     last = user["posts_last_run_at"]
+    if last and last.tzinfo is None:  # Prisma's timestamp columns hold UTC without a zone
+        last = last.replace(tzinfo=timezone.utc)
     return not last or datetime.now(timezone.utc) - last >= timedelta(hours=user["posts_every_hours"] - 1)
 
 
