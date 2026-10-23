@@ -76,9 +76,9 @@ export default async function KeysPage() {
           <section key={p.id} className="card mb-5 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="flex items-center gap-2 font-medium">
+                <h2 className="flex items-center gap-2 font-mono font-bold">
                   {p.name}
-                  <span className="rounded-full bg-surface-2 px-2 py-0.5 text-xs font-normal text-muted">{p.badge}</span>
+                  <span className="tag bg-surface-2 font-normal text-muted">{p.badge}</span>
                 </h2>
                 <p className="mt-0.5 text-sm text-muted">
                   {p.note} Get a key at{" "}
@@ -90,7 +90,7 @@ export default async function KeysPage() {
               </div>
               {key ? (
                 <div className="flex items-center gap-3 text-sm">
-                  <span className="rounded-full bg-good-soft px-2.5 py-0.5 text-xs font-medium text-good">Saved</span>
+                  <span className="tag bg-good-soft text-good">Saved</span>
                   <span className="font-mono text-muted">••••{key.last4}</span>
                   <form action={deleteKey}>
                     <input type="hidden" name="provider" value={p.id} />
@@ -98,7 +98,7 @@ export default async function KeysPage() {
                   </form>
                 </div>
               ) : (
-                <span className="rounded-full bg-surface-2 px-2.5 py-0.5 text-xs font-medium text-muted">No key</span>
+                <span className="tag bg-surface-2 text-muted">No key</span>
               )}
             </div>
             <KeyForm provider={p.id} label={p.name} hasKey={!!key} />

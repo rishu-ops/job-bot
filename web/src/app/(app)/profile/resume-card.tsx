@@ -15,14 +15,14 @@ export function ResumeCard({ fileName, currentSkills }: { fileName: string | nul
     <section className="card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-medium">Resume</h2>
+          <h2 className="font-mono font-bold">Resume</h2>
           <p className="mt-0.5 text-sm text-muted">
             Used to find your skills and match jobs better, and attached when you email HR.
           </p>
         </div>
         {fileName && (
           <div className="flex items-center gap-3 text-sm">
-            <span className="rounded-full bg-good-soft px-2.5 py-0.5 text-xs font-medium text-good">Saved</span>
+            <span className="tag bg-good-soft text-good">Saved</span>
             <span className="max-w-48 truncate text-muted" title={fileName}>{fileName}</span>
             <button type="button" onClick={() => start(() => removeResume())} className="text-xs text-muted hover:text-bad">
               Remove

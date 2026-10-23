@@ -4,19 +4,13 @@ import { useState } from "react";
 import { CopyButton } from "@/components/copy-button";
 import { EmailComposer } from "@/components/email-composer";
 import { Icon } from "@/components/icons";
-import type { JobRow } from "@/components/job-table";
+import { scoreClass, type JobRow } from "@/components/job-table";
 import { StatusSelect } from "@/components/status-select";
 import { timeAgo } from "@/lib/posts";
 
 type Post = JobRow & { postedAt: string };
 
 const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
-
-function scoreClass(score: number) {
-  if (score >= 85) return "bg-good-soft text-good";
-  if (score >= 70) return "bg-accent-soft text-accent";
-  return "bg-surface-2 text-muted";
-}
 
 /** LinkedIn hiring posts as cards: who posted, when, the post text, HR contacts and what to do next. */
 export function PostList({ posts, filtered }: { posts: Post[]; filtered: boolean }) {
@@ -43,7 +37,7 @@ function PostCard({ post, filtered }: { post: Post; filtered: boolean }) {
   return (
     <li className="card p-4 sm:p-5">
       <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent" aria-hidden>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface-2 font-mono font-bold text-accent" aria-hidden>
           {poster[0]?.toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
@@ -56,7 +50,7 @@ function PostCard({ post, filtered }: { post: Post; filtered: boolean }) {
           </p>
         </div>
         {!filtered && (
-          <span className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums ${scoreClass(post.score)}`} title="Match score">
+          <span className={`shrink-0 rounded px-2 py-0.5 font-mono text-sm font-bold tabular-nums ${scoreClass(post.score)}`} title="Match score">
             {post.score}%
           </span>
         )}

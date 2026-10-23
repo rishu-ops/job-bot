@@ -48,14 +48,11 @@ export function Icon({ name, className = "h-4 w-4", ...rest }: { name: IconName 
   );
 }
 
-/** Radar mark used as the app logo. */
+/** Terminal prompt mark (>_) on Ubuntu orange, used as the app logo. */
 export function Logo({ size = "h-8 w-8" }: { size?: string }) {
   return (
-    <span className={`flex ${size} shrink-0 items-center justify-center rounded-full border-2 border-accent text-accent`}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" className="h-1/2 w-1/2" aria-hidden>
-        <path d="M12 12l6-6M12 4a8 8 0 1 0 8 8" />
-        <circle cx="12" cy="12" r="1.5" fill="currentColor" />
-      </svg>
+    <span className={`flex ${size} shrink-0 items-center justify-center rounded-md bg-term-orange font-mono text-sm font-bold text-white`} aria-hidden>
+      &gt;_
     </span>
   );
 }

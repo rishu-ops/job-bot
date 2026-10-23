@@ -58,14 +58,14 @@ export default async function DashboardPage() {
         <Panel
           className="lg:col-span-2"
           title="Matching jobs per day"
-          action={<span className="rounded-full border border-border px-3 py-1 text-xs text-muted">Last 14 days</span>}
+          action={<span className="font-mono text-xs text-muted">last 14 days</span>}
           footer={{ href: "/jobs", label: "View all jobs" }}
         >
           <DailyBars title="Matching jobs found per day" data={perDay} />
         </Panel>
         <div className="grid gap-4">
           <InsightCard label="LinkedIn posts" href="/posts" progress={Math.min(1, postsThisWeek / Math.max(1, newThisWeek))}>
-            <span className="rounded-full border-2 border-white/80 px-2">{postsThisWeek}</span> hiring{" "}
+            <b className="font-mono text-accent">{postsThisWeek}</b> hiring{" "}
             {postsThisWeek === 1 ? "post" : "posts"} matched you this week. Contact the posters directly.
           </InsightCard>
         </div>
@@ -83,15 +83,13 @@ export default async function DashboardPage() {
           />
         </Panel>
 
-        <Panel className="lg:col-span-2" title="Top matches this week" footer={{ href: "/jobs", label: "View all matches" }}>
-        {top.length ? (
-          <div className="-mx-5 -mb-5 border-t border-border">
+        <Panel className="lg:col-span-2" title="Top matches this week" footer={{ href: "/jobs", label: "View all matches" }} flush>
+          {top.length ? (
             <JobTable rows={toJobRows(top)} />
-          </div>
-        ) : (
-          <p className="py-6 text-center text-sm text-muted">No matches this week yet.</p>
-        )}
-      </Panel>
+          ) : (
+            <p className="p-10 text-center text-sm text-muted">No matches this week yet.</p>
+          )}
+        </Panel>
       </div>
 
       <SourceHealth health={health} />

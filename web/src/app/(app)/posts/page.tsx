@@ -78,7 +78,7 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
       />
 
       {(!profile?.postsEnabled || !key) && (
-        <p className="mb-5 rounded-lg bg-accent-soft px-4 py-3 text-sm text-accent">
+        <p className="mb-5 rounded-md border border-accent/30 bg-accent-soft px-4 py-2.5 text-sm text-accent">
           {!key ? (
             <>Add a free Tavily key under <Link href="/keys" className="underline">API keys</Link> to search LinkedIn posts.</>
           ) : (
@@ -91,14 +91,14 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
         {WINDOWS.map((w) => (
           <Link key={w.key} href={href({ when: w.key === "all" ? "" : w.key, page: 1 })}
             aria-current={w.key === win.key ? "page" : undefined}
-            className={`rounded-full border px-3 py-1 text-xs ${
+            className={`rounded-md border px-3 py-1 font-mono text-xs ${
               w.key === win.key ? "border-accent bg-accent-soft text-accent" : "border-border text-muted hover:text-text"
             }`}>
             {w.label}
           </Link>
         ))}
         {profile?.postsLastRunAt && (
-          <span className="ml-auto text-xs text-muted">
+          <span className="ml-auto font-mono text-xs text-muted">
             Last searched {profile.postsLastRunAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
           </span>
         )}

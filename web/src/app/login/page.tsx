@@ -28,7 +28,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       <TerminalWindow title="guest@job-radar: ~" className="w-full max-w-xl">
         <div className="p-5 text-[13px] leading-relaxed sm:p-7 sm:text-[15px]">
           <h1 className="sr-only">Job Radar</h1>
-          <pre className="overflow-hidden font-term text-[11px] font-bold leading-[1.2] text-term-orange sm:text-[15px]" aria-hidden>{BANNER}</pre>
+          <pre className="overflow-hidden font-mono text-[11px] font-bold leading-[1.2] text-term-orange sm:text-[15px]" aria-hidden>{BANNER}</pre>
           <p className="mt-4 text-term-dim">Jobs and LinkedIn hiring posts that fit you, every few hours.</p>
 
           <div className="mt-6">

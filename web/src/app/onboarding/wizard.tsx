@@ -119,13 +119,13 @@ export function Wizard({ firstName }: { firstName: string }) {
       {/* progress */}
       <div className="mb-6 flex gap-1.5" aria-hidden>
         {STEPS.map((label, i) => (
-          <div key={label} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-accent" : "bg-surface-2"}`} />
+          <div key={label} className={`h-1 flex-1 ${i <= step ? "bg-accent" : "bg-surface-2"}`} />
         ))}
       </div>
 
       <div className="card">
         <div className="p-6 sm:p-8">
-          <p className="mb-2 text-xs font-medium text-accent">
+          <p className="mb-2 font-mono text-xs text-accent">
             Step {step + 1} of {STEPS.length} · {STEPS[step]}
           </p>
 
@@ -133,7 +133,7 @@ export function Wizard({ firstName }: { firstName: string }) {
             <Step title={`Hi ${firstName}, let's set up your job search`}
               hint="Upload your resume and we'll fill in your skills, experience and job types. You can change everything later.">
               <form action={analyze}>
-                <label className="relative flex flex-col items-center gap-3 rounded-xl border border-dashed border-border bg-bg px-6 py-10 text-center transition hover:border-accent">
+                <label className="relative flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-bg px-6 py-10 text-center transition hover:border-accent">
                   {analyzing ? (
                     <>
                       <Icon name="loader" className="h-6 w-6 animate-spin text-accent" />
@@ -141,7 +141,7 @@ export function Wizard({ firstName }: { firstName: string }) {
                     </>
                   ) : (
                     <>
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-soft text-accent">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-md bg-accent-soft text-accent">
                         <Icon name={resume ? "file" : "upload"} className="h-5 w-5" />
                       </span>
                       <span className="text-sm">
@@ -162,7 +162,7 @@ export function Wizard({ firstName }: { firstName: string }) {
               </form>
               {resumeState.error && <p className="mt-3 text-sm text-bad">{resumeState.error}</p>}
               {s && !analyzing && (
-                <div className="mt-4 rounded-xl border border-border p-4">
+                <div className="mt-4 rounded-lg border border-border p-4">
                   <p className="flex items-center gap-2 text-sm font-medium">
                     <Icon name="checkCircle" className="h-4 w-4 text-good" />
                     Here&apos;s what we found
@@ -211,7 +211,7 @@ export function Wizard({ firstName }: { firstName: string }) {
               </div>
               <CustomRole onAdd={(search) => setRoles((prev) => [...prev, { search, titleWords: [], main: prev.length === 0 }])} />
               {roles.length > 0 && (
-                <ul className="mt-5 divide-y divide-border rounded-xl border border-border">
+                <ul className="mt-5 divide-y divide-border rounded-lg border border-border">
                   {roles.map((r, i) => (
                     <li key={r.search} className="flex flex-wrap items-center gap-x-5 gap-y-1 px-4 py-3 text-sm">
                       <span className="min-w-40 flex-1 font-medium">{r.search}</span>
@@ -243,7 +243,7 @@ export function Wizard({ firstName }: { firstName: string }) {
                     return (
                       <button key={m.id} type="button" aria-pressed={on}
                         onClick={() => setModes((prev) => (on ? prev.filter((x) => x !== m.id) : [...prev, m.id]))}
-                        className={`relative flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
+                        className={`relative flex items-start gap-3 rounded-lg border p-3.5 text-left transition ${
                           on ? "border-accent bg-accent-soft" : "border-border hover:border-muted"
                         }`}>
                         <Icon name={m.icon} className={`mt-0.5 h-5 w-5 shrink-0 ${on ? "text-accent" : "text-muted"}`} />
@@ -310,7 +310,7 @@ export function Wizard({ firstName }: { firstName: string }) {
 function Step({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section>
-      <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
+      <h1 className="font-mono text-xl font-bold sm:text-2xl">{title}</h1>
       {hint && <p className="mt-1.5 text-sm text-muted">{hint}</p>}
       <div className="mt-6">{children}</div>
     </section>
@@ -369,7 +369,7 @@ function AlertsStep({ topic }: { topic: string }) {
               <>Tap <b>Subscribe</b>, then send a test.</>,
             ].map((text, i) => (
               <li key={i} className="flex gap-3">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-xs font-medium text-accent">{i + 1}</span>
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-accent-soft font-mono text-xs text-accent">{i + 1}</span>
                 <span>{text}</span>
               </li>
             ))}

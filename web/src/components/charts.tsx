@@ -2,24 +2,25 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
 
-/** Card with a title row, body and an optional footer link. */
-export function Panel({ title, action, footer, children, className = "" }: {
+/** Card with a title bar, body and an optional footer link. `flush` drops the body padding (for tables). */
+export function Panel({ title, action, footer, children, className = "", flush = false }: {
   title: ReactNode;
   action?: ReactNode;
   footer?: { href: string; label: string };
   children: ReactNode;
   className?: string;
+  flush?: boolean;
 }) {
   return (
-    <section className={`card flex flex-col ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-5">
-        <h2 className="text-lg font-medium tracking-tight">{title}</h2>
+    <section className={`card flex flex-col overflow-hidden ${className}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
+        <h2 className="font-mono text-sm font-bold">{title}</h2>
         {action}
       </div>
-      <div className="flex-1 px-5 pb-5 pt-4">{children}</div>
+      <div className={`flex-1 ${flush ? "" : "p-4"}`}>{children}</div>
       {footer && (
-        <div className="flex justify-end px-5 pb-4">
-          <Link href={footer.href} className="inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-sm text-accent transition hover:bg-accent-soft">
+        <div className="flex justify-end border-t border-border px-4 py-2">
+          <Link href={footer.href} className="inline-flex items-center gap-1 font-mono text-sm text-accent hover:underline">
             {footer.label}
             <Icon name="chevronRight" className="h-4 w-4" />
           </Link>
@@ -63,87 +64,72 @@ export function Meter({ used, limit, label }: { used: number; limit: number; lab
     <div>
       <div className="mb-1.5 flex items-baseline justify-between text-sm">
         <span>{label}</span>
-        <span className={text}>
+        <span className={`font-mono ${text}`}>
           <b className="text-text">{used.toLocaleString()}</b> / {limit.toLocaleString()} ({Math.round(pct)}%)
           {pct >= 90 && " — almost used up"}
         </span>
       </div>
       <div
-        className={`h-2.5 overflow-hidden rounded-full ${track}`}
+        className={`h-2 overflow-hidden rounded-sm ${track}`}
         role="meter"
         aria-valuenow={used}
         aria-valuemin={0}
         aria-valuemax={limit}
         aria-label={label}
       >
-        <div className={`h-full rounded-full ${fill}`} style={{ width: `${pct}%` }} />
+        <div className={`h-full ${fill}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
 }
 
-/** Single-series area chart with a glow, the busiest day highlighted, hover values and a screen-reader table. */
+/** One bar per day, the busiest day labelled, hover values and a screen-reader table. */
 export function DailyBars({ title, data }: { title: string; data: { day: string; value: number }[] }) {
   const top = niceMax(Math.max(...data.map((d) => d.value)));
   const ticks = [top, top / 2, 0];
-  const W = 600, H = 180;
-  const x = (i: number) => (data.length > 1 ? (i / (data.length - 1)) * W : W / 2);
-  const y = (v: number) => H - (v / top) * (H - 8) - 4;
-  const line = data.map((d, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(d.value).toFixed(1)}`).join(" ");
   const peak = data.reduce((best, d, i) => (d.value > data[best].value ? i : best), 0);
+  const pct = (v: number) => `${(v / top) * 100}%`;
   return (
     <figure>
       <figcaption className="sr-only">{title}</figcaption>
-      <div className="flex gap-3" aria-hidden>
-        <div className="flex h-48 flex-col justify-between text-right text-xs tabular-nums text-muted">
+      <div className="flex gap-3 font-mono text-xs text-muted" aria-hidden>
+        <div className="flex h-44 flex-col justify-between text-right tabular-nums">
           {ticks.map((t, i) => (
             <span key={t} className={`leading-none ${["-translate-y-1/2", "", "translate-y-1/2"][i]}`}>{t}</span>
           ))}
         </div>
-        <div className="relative h-48 flex-1">
-          <div className="absolute inset-0 flex flex-col justify-between">
-            {ticks.map((t) => <div key={t} className="border-t border-dashed border-white/[0.07]" />)}
-          </div>
-          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible">
-            <defs>
-              <linearGradient id="area-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--accent)" stopOpacity="0.35" />
-                <stop offset="100%" stopColor="var(--accent)" stopOpacity="0" />
-              </linearGradient>
-              <filter id="glow" x="-10%" y="-50%" width="120%" height="200%">
-                <feGaussianBlur stdDeviation="4" result="b" />
-                <feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge>
-              </filter>
-            </defs>
-            <path d={`${line} L${W},${H} L0,${H} Z`} fill="url(#area-fill)" />
-            <path d={line} fill="none" stroke="#d9ccff" strokeWidth="2.5" vectorEffect="non-scaling-stroke" filter="url(#glow)" strokeLinejoin="round" />
-          </svg>
-          {/* busiest day: a frosted column with its value */}
-          {data[peak]?.value > 0 && (
-            <div className="pointer-events-none absolute bottom-0 top-0 w-8 -translate-x-1/2" style={{ left: `${(x(peak) / W) * 100}%` }}>
-              <div className="absolute inset-x-0 bottom-0 rounded-full bg-gradient-to-t from-transparent via-white/10 to-white/20" style={{ top: `${(y(data[peak].value) / H) * 100}%` }} />
-              <span className="absolute left-1/2 -translate-x-1/2 -translate-y-[130%] rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-black" style={{ top: `${(y(data[peak].value) / H) * 100}%` }}>
-                {data[peak].value}
-              </span>
+        <div className="min-w-0 flex-1">
+          <div className="relative h-44">
+            <div className="absolute inset-0 flex flex-col justify-between">
+              {ticks.map((t) => <div key={t} className="border-t border-dashed border-white/[0.07]" />)}
             </div>
-          )}
-          <div className="absolute inset-0 flex">
-            {data.map((d) => (
-              <div key={d.day} className="group relative flex-1">
-                <div className="pointer-events-none absolute left-1/2 top-2 z-10 hidden -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-surface-2 px-2.5 py-1 text-xs shadow-lg group-hover:block">
-                  <b>{d.value}</b> <span className="text-muted">· {fmtDay(d.day)}</span>
-                </div>
-              </div>
+            <div className="absolute inset-0 flex items-end gap-1 sm:gap-1.5">
+              {data.map((d, i) => {
+                const isPeak = i === peak && d.value > 0;
+                // keep the hover label inside the chart at both ends
+                const tip = i < 2 ? "left-0" : i > data.length - 3 ? "right-0" : "left-1/2 -translate-x-1/2";
+                return (
+                  <div key={d.day} className="group relative flex h-full flex-1 items-end">
+                    <div className={`w-full rounded-t-[2px] ${isPeak ? "bg-accent" : "bg-accent/35 group-hover:bg-accent/70"}`} style={{ height: pct(d.value) }} />
+                    {isPeak && (
+                      <span className="absolute inset-x-0 text-center text-text" style={{ bottom: `calc(${pct(d.value)} + 4px)` }}>{d.value}</span>
+                    )}
+                    <span className={`pointer-events-none absolute top-0 z-10 hidden whitespace-nowrap rounded border border-border bg-surface-2 px-2 py-1 text-text group-hover:block ${tip}`}>
+                      {d.value} · {fmtDay(d.day)}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="mt-2 flex gap-1 tabular-nums sm:gap-1.5">
+            {data.map((d, i) => (
+              <span key={d.day} className={`flex-1 text-center ${i === peak ? "text-text" : ""}`}>
+                {i % 2 === 0 || i === data.length - 1 ? new Date(`${d.day}T00:00:00`).getDate() : ""}
+              </span>
             ))}
           </div>
         </div>
-      </div>
-      <div className="ml-9 mt-3 flex justify-between text-xs text-muted" aria-hidden>
-        {data.filter((_, i) => i % 2 === 0 || i === data.length - 1).map((d) => (
-          <span key={d.day} className={d.day === data[peak]?.day ? "rounded-full border border-border px-1.5 text-text" : ""}>
-            {new Date(`${d.day}T00:00:00`).getDate()}
-          </span>
-        ))}
       </div>
       <table className="sr-only">
         <caption>{title}</caption>
@@ -163,7 +149,6 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
 /** Funnel: each stage as a row of segments, its share of the first stage lit. */
 export function Pipeline({ stages }: { stages: { label: string; value: number; href: string }[] }) {
   const first = Math.max(1, stages[0]?.value ?? 0);
-  const colors = ["bg-accent", "bg-good", "bg-good", "bg-good"];
   return (
     <ol className="space-y-4">
       {stages.map((s, i) => {
@@ -171,16 +156,16 @@ export function Pipeline({ stages }: { stages: { label: string; value: number; h
         return (
           <li key={s.label}>
             <Link href={s.href} className="group block">
-              <div className="mb-2 flex items-baseline justify-between text-sm">
+              <div className="mb-2 flex items-baseline justify-between font-mono text-sm">
                 <span className="text-muted group-hover:text-accent">{s.label}</span>
                 <span>
-                  <b className="text-lg font-medium tabular-nums">{s.value.toLocaleString()}</b>
+                  <b className="text-lg tabular-nums">{s.value.toLocaleString()}</b>
                   {i > 0 && <span className="ml-1.5 text-xs text-muted">{Math.round((s.value / first) * 100)}%</span>}
                 </span>
               </div>
-              <div className="flex gap-1" aria-hidden>
+              <div className="flex gap-0.5" aria-hidden>
                 {Array.from({ length: 16 }, (_, j) => (
-                  <span key={j} className={`h-2.5 flex-1 rounded-sm ${j < lit ? colors[i] : "bg-white/[0.06]"}`} />
+                  <span key={j} className={`h-2 flex-1 ${j < lit ? "bg-accent" : "bg-white/[0.08]"}`} />
                 ))}
               </div>
             </Link>

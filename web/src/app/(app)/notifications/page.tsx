@@ -21,13 +21,13 @@ export default async function NotificationsPage() {
       <section className="card p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-medium">Phone notifications (ntfy)</h2>
+            <h2 className="font-mono font-bold">Phone notifications (ntfy)</h2>
             <p className="mt-0.5 text-sm text-muted">
               Free app, no account. Each job arrives as a notification with Apply and Email HR buttons.
             </p>
           </div>
           <span
-            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${on ? "bg-good-soft text-good" : "bg-surface-2 text-muted"}`}
+            className={`tag ${on ? "bg-good-soft text-good" : "bg-surface-2 text-muted"}`}
           >
             {on ? "On" : "Off"}
           </span>
@@ -70,7 +70,7 @@ export default async function NotificationsPage() {
       </section>
 
       <section className="card mt-5 p-5 opacity-70">
-        <h2 className="font-medium">Telegram &amp; email</h2>
+        <h2 className="font-mono font-bold">Telegram &amp; email</h2>
         <p className="mt-0.5 text-sm text-muted">Coming in the next phase.</p>
       </section>
     </>

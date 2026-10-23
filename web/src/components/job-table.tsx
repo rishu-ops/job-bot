@@ -29,9 +29,9 @@ export type JobRow = {
   };
 };
 
-function scoreClass(score: number) {
+export function scoreClass(score: number) {
   if (score >= 85) return "bg-good-soft text-good";
-  if (score >= 70) return "bg-accent-soft text-accent";
+  if (score >= 70) return "bg-info-soft text-info";
   return "bg-surface-2 text-muted";
 }
 
@@ -47,13 +47,13 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-border text-left text-xs font-medium text-muted">
-            <th className="w-16 py-3 pl-4 pr-2 font-medium">Score</th>
-            <th className="px-2 py-3 font-medium">Job</th>
-            <th className="hidden px-2 py-3 font-medium md:table-cell">Location</th>
-            <th className="hidden px-2 py-3 font-medium lg:table-cell">Source</th>
-            <th className="hidden px-2 py-3 font-medium lg:table-cell">Posted</th>
-            <th className="px-2 py-3 font-medium">Status</th>
+          <tr className="border-b border-border text-left font-mono text-xs text-muted">
+            <th className="w-16 py-2.5 pl-4 pr-2 font-normal">Score</th>
+            <th className="px-2 py-2.5 font-normal">Job</th>
+            <th className="hidden px-2 py-2.5 font-normal md:table-cell">Location</th>
+            <th className="hidden px-2 py-2.5 font-normal lg:table-cell">Source</th>
+            <th className="hidden px-2 py-2.5 font-normal lg:table-cell">Posted</th>
+            <th className="px-2 py-2.5 font-normal">Status</th>
             <th className="w-10 py-3 pr-3"><span className="sr-only">Details</span></th>
           </tr>
         </thead>
@@ -66,7 +66,7 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
               <Fragment key={uj.id}>
                 <tr onClick={toggle} className={`cursor-pointer border-b border-border align-middle last:border-b-0 hover:bg-surface-2/60 ${isOpen ? "bg-surface-2/60" : ""}`}>
                   <td className="py-3 pl-4 pr-2">
-                    <span className={`inline-block w-12 rounded-md py-0.5 text-center text-xs font-semibold tabular-nums ${scoreClass(uj.score)}`} title="Match score">
+                    <span className={`inline-block w-12 rounded py-0.5 text-center font-mono text-sm font-bold tabular-nums ${scoreClass(uj.score)}`} title="Match score">
                       {uj.score}%
                     </span>
                   </td>
@@ -90,7 +90,7 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
                     {j.links[0] ? sourceName(j.links[0].source) : "—"}
                     {j.links.length > 1 && <span className="badge ml-1.5">+{j.links.length - 1}</span>}
                   </td>
-                  <td className="hidden whitespace-nowrap px-2 py-3 tabular-nums text-muted lg:table-cell">{fmtDate(j.datePosted)}</td>
+                  <td className="hidden whitespace-nowrap px-2 py-3 font-mono tabular-nums text-muted lg:table-cell">{fmtDate(j.datePosted)}</td>
                   <td className="whitespace-nowrap px-2 py-3" onClick={(e) => e.stopPropagation()}>
                     <StatusSelect id={uj.id} status={uj.status} />
                   </td>
@@ -141,7 +141,7 @@ function JobDetails({ uj }: { uj: JobRow }) {
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-5">
         {facts.map(([k, v]) => (
           <div key={k}>
-            <dt className="text-xs text-muted">{k}</dt>
+            <dt className="font-mono text-xs text-muted">{k}</dt>
             <dd className="mt-0.5">{v}</dd>
           </div>
         ))}
@@ -187,8 +187,8 @@ function JobDetails({ uj }: { uj: JobRow }) {
 
       {j.description && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-muted hover:text-text">Job description</summary>
-          <p className="mt-2 max-h-80 overflow-y-auto whitespace-pre-line rounded-lg border border-border bg-bg p-3 text-xs leading-relaxed">
+          <summary className="cursor-pointer font-mono text-muted hover:text-text">Job description</summary>
+          <p className="mt-2 max-h-80 overflow-y-auto whitespace-pre-line rounded-md border border-border bg-bg p-3 text-xs leading-relaxed">
             {j.description}
           </p>
         </details>

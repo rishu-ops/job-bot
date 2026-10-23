@@ -11,7 +11,7 @@ export default async function OnboardingPage() {
       <div className="mx-auto max-w-2xl">
         <div className="mb-8 flex items-center gap-2.5">
           <Logo />
-          <span className="font-semibold">Job Radar</span>
+          <span className="font-mono font-bold">job-radar</span>
           <span className="ml-auto text-sm text-muted">{user.email}</span>
         </div>
         <Wizard firstName={user.name.split(" ")[0]} />

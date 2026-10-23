@@ -35,7 +35,7 @@ const WORK_MODES = [
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section className="card p-5">
-      <h2 className="font-medium">{title}</h2>
+      <h2 className="font-mono font-bold">{title}</h2>
       {hint && <p className="mb-4 mt-0.5 text-sm text-muted">{hint}</p>}
       <div className={hint ? "" : "mt-4"}>{children}</div>
     </section>
