@@ -25,7 +25,7 @@ const pageLabel = (path: string) => NAV.find((n) => isActive(path, n.href))?.lab
 
 /** Vercel-style dashboard frame: sidebar (team row, Find box, nav, user menu) and a top bar. On phones the sidebar is a drawer. */
 export function AppShell({ user, owner, children }: {
-  user: { name: string; email: string };
+  user: ShellUser;
   owner: OwnerLinks;
   children: ReactNode;
 }) {
@@ -166,14 +166,19 @@ function Nav({ onNavigate }: { onNavigate: () => void }) {
 }
 
 /** Avatar + name at the bottom; the "…" button opens a small menu with the email and Sign out. */
-function UserMenu({ user }: { user: { name: string; email: string } }) {
+function UserMenu({ user }: { user: ShellUser }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative border-t border-border px-4 py-3">
       {open && (
         <div className="absolute inset-x-3 bottom-full mb-2 rounded-lg border border-border bg-surface p-1 shadow-2xl shadow-black">
-          <p className="truncate px-3 pb-1 pt-2 text-sm font-medium">{user.name}</p>
-          <p className="truncate px-3 pb-2 text-xs text-muted">{user.email}</p>
+          <div className="flex items-center gap-3 px-3 pb-2.5 pt-2">
+            <Avatar user={user} className="h-9 w-9 text-sm" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">{user.name}</p>
+              <p className="truncate text-xs text-muted">{user.email}</p>
+            </div>
+          </div>
           <div className="border-t border-border pt-1">
             <Link href="/profile" onClick={() => setOpen(false)} className="flex h-8 items-center gap-2 rounded-md px-3 text-sm text-muted hover:bg-surface-2 hover:text-text">
               <Icon name="user" className="h-4 w-4" />Job profile
@@ -183,9 +188,7 @@ function UserMenu({ user }: { user: { name: string; email: string } }) {
         </div>
       )}
       <div className="flex items-center gap-2.5">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-semibold text-text ring-1 ring-border-strong" aria-hidden>
-          {(user.name || user.email)[0]?.toUpperCase()}
-        </span>
+        <Avatar user={user} className="h-7 w-7 text-xs" />
         <p className="min-w-0 flex-1 truncate text-sm font-medium">{user.name || user.email}</p>
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Account menu"
           className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-muted hover:border-border-strong hover:text-text">
@@ -193,6 +196,25 @@ function UserMenu({ user }: { user: { name: string; email: string } }) {
         </button>
       </div>
     </div>
+  );
+}
+
+type ShellUser = { name: string; email: string; image: string | null };
+
+/** The Google profile photo, or the first letter when there is none (or it fails to load). */
+function Avatar({ user, className }: { user: ShellUser; className: string }) {
+  const [failed, setFailed] = useState(false);
+  if (user.image && !failed) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- small Google avatar; no-referrer or Google may refuse it
+      <img src={user.image} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)}
+        className={`${className} shrink-0 rounded-full object-cover ring-1 ring-border-strong`} />
+    );
+  }
+  return (
+    <span className={`${className} flex shrink-0 items-center justify-center rounded-full bg-surface-2 font-semibold text-text ring-1 ring-border-strong`} aria-hidden>
+      {(user.name || user.email)[0]?.toUpperCase()}
+    </span>
   );
 }
 
