@@ -111,8 +111,10 @@ export function Suggestions({ tips }: { tips: Tip[] }) {
   if (!tips.length) return null;
   return (
     <section className="mb-6" aria-labelledby="tips-title">
-      <h2 id="tips-title" className="mb-2 text-sm font-medium text-muted">Suggestions</h2>
-      <ul className="divide-y divide-border rounded-md border border-border bg-surface">
+      <h2 id="tips-title" className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-[#f5c26b]">
+        <Icon name="sparkle" className="h-4 w-4" />Suggestions
+      </h2>
+      <ul className="callout-tip divide-y divide-[#f5a524]/15">
         {tips.map((t) => (
           <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
             <p className="min-w-0 flex-1 text-sm">
@@ -121,7 +123,7 @@ export function Suggestions({ tips }: { tips: Tip[] }) {
             </p>
             <Link href={t.href} className="btn-ghost h-8 shrink-0 px-3 text-xs">{t.cta}</Link>
             <form action={dismissTip.bind(null, t.id)}>
-              <button className="rounded-md p-1.5 text-subtle transition hover:bg-surface-2 hover:text-text" aria-label={`Hide: ${t.title}`} title="Hide">
+              <button className="rounded-md p-1.5 text-subtle transition hover:bg-[#f5a524]/10 hover:text-text" aria-label={`Hide: ${t.title}`} title="Hide">
                 <Icon name="close" className="h-3.5 w-3.5" />
               </button>
             </form>

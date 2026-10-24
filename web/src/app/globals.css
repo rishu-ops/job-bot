@@ -92,6 +92,13 @@ body {
 @utility btn-ghost {
   @apply btn border border-border-strong bg-transparent text-text hover:border-[#666] hover:bg-surface-2;
 }
+/* Highlighted boxes: amber for a suggestion (an idea, nothing wrong), teal for a note */
+@utility callout-tip {
+  @apply rounded-md border border-[#f5a524]/30 bg-[#1a1306];
+}
+@utility callout-note {
+  @apply rounded-md border border-info/30 bg-info-soft/60;
+}
 @utility card {
   @apply rounded-md border border-border bg-surface;
 }

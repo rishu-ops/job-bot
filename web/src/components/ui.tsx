@@ -68,17 +68,18 @@ export function Tabs({ tabs }: { tabs: TabLink[] }) {
   );
 }
 
-/** Inline notice, e.g. "notifications are off": a quiet row with a coloured dot, not a filled banner. */
+/** Inline notice, highlighted: amber for something to fix ("searches are paused"), teal for a plain note. */
 export function Notice({ tone = "accent", children, href }: { tone?: "accent" | "warn"; children: ReactNode; href?: string }) {
-  const cls = "mb-6 flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-sm";
+  const warn = tone === "warn";
+  const cls = `mb-6 flex items-center gap-3 px-4 py-3 text-sm ${warn ? "callout-tip" : "callout-note"}`;
   const inner = (
     <>
-      <span className={`h-2 w-2 shrink-0 rounded-full ${tone === "warn" ? "bg-warn" : "bg-accent"}`} aria-hidden />
+      <Icon name={warn ? "alert" : "bell"} className={`h-4 w-4 shrink-0 ${warn ? "text-warn" : "text-info"}`} />
       <span className="flex-1">{children}</span>
       {href && <Icon name="arrowRight" className="h-4 w-4 shrink-0 text-muted" />}
     </>
   );
-  return href ? <Link href={href} className={`${cls} transition hover:border-border-strong`}>{inner}</Link> : <div className={cls}>{inner}</div>;
+  return href ? <Link href={href} className={`${cls} transition hover:brightness-125`}>{inner}</Link> : <div className={cls}>{inner}</div>;
 }
 
 /** On/off switch around a real checkbox, so it still submits "on" with the form. */

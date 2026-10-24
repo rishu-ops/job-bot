@@ -45,9 +45,10 @@ export function KeywordHelp({ profile }: { profile: PromptProfile }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border px-4 py-3">
+      <div className="callout-tip flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+        <Icon name="sparkle" className="h-4 w-4 shrink-0 text-[#f5c26b]" />
         <p className="min-w-0 flex-1 text-sm">
-          <span className="font-medium">Not sure which keywords to use?</span>{" "}
+          <span className="font-medium text-[#f5c26b]">Not sure which keywords to use?</span>{" "}
           <span className="text-muted">Get a prompt made from your profile, paste it into ChatGPT, and it suggests job titles, keywords and post phrases.</span>
         </p>
         <button type="button" onClick={() => setOpen(true)} className="btn-ghost h-8 shrink-0 px-3 text-xs">Get the prompt</button>
