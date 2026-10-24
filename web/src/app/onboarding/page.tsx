@@ -7,9 +7,9 @@ export default async function OnboardingPage() {
   const user = await requireUser();
 
   return (
-    <main className="min-h-screen px-4 py-8 md:py-12">
-      <div className="mx-auto max-w-2xl">
-        <div className="mb-8 flex items-center gap-2.5">
+    <main className="min-h-screen px-4 sm:px-8">
+      <div className="mx-auto max-w-5xl">
+        <div className="mb-10 flex h-16 items-center gap-2.5 border-b border-border md:mb-14">
           <Logo />
           <span className="font-semibold">Job Radar</span>
           <span className="ml-auto text-sm text-muted">{user.email}</span>
