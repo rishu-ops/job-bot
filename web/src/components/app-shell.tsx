@@ -21,18 +21,11 @@ const NAV: NavItem[] = [
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
 
-/** What the sidebar's scope box shows: the main job type, like Neon's project and branch switcher. */
-export type ShellScope = { title: string; detail: string };
-/** The shell's one green action, chosen by the layout from what the user still needs. */
-export type ShellAction = { label: string; href: string; icon: IconName };
-
 /** Neon-console frame: one dark grey top bar and sidebar, the page on a black sheet inset beside them.
  *  On phones the sidebar is a drawer and the search moves into it. */
-export function AppShell({ user, owner, scope, action, children }: {
+export function AppShell({ user, owner, children }: {
   user: ShellUser;
   owner: OwnerLinks;
-  scope: ShellScope;
-  action: ShellAction;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -64,7 +57,7 @@ export function AppShell({ user, owner, scope, action, children }: {
       <div className="md:flex">
         {open && <div className="fixed inset-0 z-40 bg-black/70 md:hidden" onClick={close} aria-hidden />}
         <aside
-          className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-chrome px-3 pb-3 pt-3 transition-transform md:sticky md:top-14 md:z-0 md:h-[calc(100vh-3.5rem)] md:w-56 md:shrink-0 md:translate-x-0 md:pt-1 ${
+          className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-chrome px-3 pb-3 pt-3 transition-transform md:sticky md:top-14 md:z-0 md:h-[calc(100vh-3.5rem)] md:w-56 md:shrink-0 md:translate-x-0 md:pt-2 ${
             open ? "translate-x-0" : "-translate-x-full"
           }`}
         >
@@ -75,22 +68,6 @@ export function AppShell({ user, owner, scope, action, children }: {
             </button>
           </div>
           <div className="mb-3 lg:hidden"><Suspense><FindBox onNavigate={close} /></Suspense></div>
-
-          <Link href="/profile" onClick={close} title="Change your job search"
-            className="group mb-3 flex items-center gap-2 rounded-md border border-border-strong bg-bg px-3 py-2 transition hover:border-[#666]">
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs text-muted">{scope.detail}</span>
-              <span className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold">
-                <Icon name="radar" className="h-3.5 w-3.5 shrink-0 text-muted" />
-                <span className="truncate">{scope.title}</span>
-              </span>
-            </span>
-            <Icon name="chevronsUpDown" className="h-4 w-4 shrink-0 text-muted group-hover:text-text" />
-          </Link>
-
-          <Link href={action.href} onClick={close} className="btn-accent mb-4 w-full">
-            <Icon name={action.icon} className="h-4 w-4" />{action.label}
-          </Link>
 
           <Suspense fallback={<div className="flex-1" />}>
             <Nav onNavigate={close} />

@@ -92,10 +92,6 @@ body {
 @utility btn-ghost {
   @apply btn border border-border-strong bg-transparent text-text hover:border-[#666] hover:bg-surface-2;
 }
-/* Green outline, like Neon's "Connect": the shell's main action only */
-@utility btn-accent {
-  @apply btn border border-accent bg-transparent text-accent hover:bg-accent-soft;
-}
 @utility card {
   @apply rounded-md border border-border bg-surface;
 }
