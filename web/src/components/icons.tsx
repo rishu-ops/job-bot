@@ -34,6 +34,10 @@ const PATHS = {
   inbox: "M3 13l3-8h12l3 8v6H3zM3 13h5l1 3h6l1-3h5",
   send: "M22 2L11 13M22 2l-7 20-4-9-9-4z",
   trophy: "M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  chevronsUpDown: "M8 9l4-4 4 4M8 15l4 4 4-4",
+  sliders: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4",
+  radar: "M12 12l6-6M12 21a9 9 0 1 1 9-9M12 17a5 5 0 1 1 5-5M12 12h.01",
   megaphone: "M3 10v4h3l7 5V5L6 10zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12",
 } as const;
 
@@ -48,11 +52,11 @@ export function Icon({ name, className = "h-4 w-4", ...rest }: { name: IconName 
   );
 }
 
-/** Terminal prompt mark (>_) on Ubuntu orange, used as the app logo. */
-export function Logo({ size = "h-8 w-8" }: { size?: string }) {
+/** App logo: a radar sweep on a white circle, Vercel-style mark. */
+export function Logo({ size = "h-6 w-6" }: { size?: string }) {
   return (
-    <span className={`flex ${size} shrink-0 items-center justify-center rounded-md bg-term-orange font-mono text-sm font-bold text-white`} aria-hidden>
-      &gt;_
+    <span className={`flex ${size} shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-white to-neutral-400 text-black`} aria-hidden>
+      <Icon name="radar" className="h-[62%] w-[62%]" strokeWidth={2.4} />
     </span>
   );
 }

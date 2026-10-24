@@ -1,37 +1,31 @@
 @import "tailwindcss";
 
-/* Linux theme: GNOME Terminal (Tango) colours on flat near-black panels, Ubuntu fonts, Ubuntu orange for the brand */
+/* Vercel / Geist dark theme: pure black canvas, near-black cards with hairline borders,
+   white primary buttons, blue for links and selection */
 :root {
   color-scheme: dark;
-  --term-bg: #121212;
-  --term-bar: #2b2b2b;
-  --term-fg: #d3d7cf;
-  --term-dim: #888a85;
-  --term-green: #8ae234;
-  --term-blue: #729fcf;
-  --term-yellow: #fce94f;
-  --term-red: #ef2929;
-  --term-orange: #e95420;
 
-  --bg: #0e0e0e;
-  --sidebar: #0a0a0a;
-  --surface: var(--term-bg);
-  --surface-2: #1d1d1d;
-  --border: #2a2a2a;
-  --text: #e4e6e0;
-  --muted: var(--term-dim);
-  --accent: var(--term-green);
-  --accent-fg: #0a0a0a;
-  --accent-soft: #1c2a0d;
-  --nav-active: #1a1a1a;
-  --info: var(--term-blue);
-  --info-soft: #142130;
-  --good: var(--term-green);
-  --good-soft: #1c2a0d;
-  --warn: #fcaf3e;
-  --warn-soft: #30230c;
-  --bad: var(--term-red);
-  --bad-soft: #351010;
+  --bg: #000000;
+  --sidebar: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #1a1a1a;
+  --border: #242424;
+  --border-strong: #333333;
+  --text: #ededed;
+  --muted: #a1a1a1;
+  --subtle: #707070;
+  --accent: #3291ff;
+  --accent-fg: #ffffff;
+  --accent-soft: #0b1d36;
+  --nav-active: #1f1f1f;
+  --info: #bf7af0;
+  --info-soft: #2a1440;
+  --good: #3ecf6e;
+  --good-soft: #0d2a17;
+  --warn: #f5a524;
+  --warn-soft: #2e1f05;
+  --bad: #ff4d4f;
+  --bad-soft: #330f10;
 }
 
 @theme inline {
@@ -40,8 +34,10 @@
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-text: var(--text);
   --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
@@ -54,23 +50,8 @@
   --color-warn-soft: var(--warn-soft);
   --color-bad: var(--bad);
   --color-bad-soft: var(--bad-soft);
-  --color-term-bg: var(--term-bg);
-  --color-term-bar: var(--term-bar);
-  --color-term-fg: var(--term-fg);
-  --color-term-dim: var(--term-dim);
-  --color-term-green: var(--term-green);
-  --color-term-blue: var(--term-blue);
-  --color-term-yellow: var(--term-yellow);
-  --color-term-red: var(--term-red);
-  --color-term-orange: var(--term-orange);
-  --font-sans: var(--font-ubuntu-sans);
-  --font-mono: var(--font-ubuntu-mono);
-
-  /* blinking terminal cursor */
-  --animate-blink: blink 1.1s step-end infinite;
-  @keyframes blink {
-    50% { opacity: 0; }
-  }
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
 }
 
 body {
@@ -78,47 +59,42 @@ body {
   color: var(--text);
 }
 
-/* Shared form controls and surfaces (used on every page): flat, thin borders, small corners */
+::selection {
+  background: rgb(50 145 255 / 0.35);
+}
+
+/* Shared form controls and surfaces (used on every page) */
 @utility input {
-  @apply w-full rounded-md border border-border bg-black/30 px-3 py-2 text-sm text-text outline-none transition placeholder:text-muted hover:border-white/20 focus:border-accent;
+  @apply w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text outline-none transition placeholder:text-subtle hover:border-border-strong focus:border-muted focus:ring-2 focus:ring-white/10;
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-md px-3.5 py-2 font-mono text-sm transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
 }
+/* White button with black text, like Vercel's "Upgrade" */
 @utility btn-primary {
-  @apply btn bg-accent font-bold text-accent-fg hover:brightness-110;
+  @apply btn bg-text text-black hover:bg-white/80;
 }
 @utility btn-ghost {
-  @apply btn border border-border text-text hover:border-white/25 hover:bg-white/[0.04];
+  @apply btn border border-border bg-surface text-text hover:border-border-strong hover:bg-surface-2;
 }
 @utility card {
   @apply rounded-lg border border-border bg-surface;
 }
 @utility label {
-  @apply mb-1.5 block font-mono text-sm text-text;
+  @apply mb-1.5 block text-sm font-medium text-text;
 }
 @utility hint {
   @apply mt-1 text-xs text-muted;
 }
 /* Small count, e.g. next to a tab label */
 @utility badge {
-  @apply rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-xs tabular-nums text-muted;
+  @apply rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium tabular-nums text-muted;
 }
 /* Status word such as "Saved" or "No key"; add the colours */
 @utility tag {
-  @apply rounded px-2 py-0.5 font-mono text-xs;
+  @apply rounded-full px-2.5 py-0.5 text-xs font-medium;
 }
-
-/* Login: Ubuntu-style wallpaper, terminal buttons and inputs */
-@utility desktop {
-  background:
-    radial-gradient(1100px 650px at 105% 110%, rgb(233 84 32 / 0.24), transparent 60%),
-    radial-gradient(900px 600px at -5% -10%, rgb(119 33 111 / 0.38), transparent 60%),
-    #0d0a10;
-}
-@utility term-btn {
-  @apply inline-flex items-center gap-3 rounded-md border border-term-green/50 px-3 py-2 text-term-green transition outline-none hover:bg-term-green hover:text-black focus:bg-term-green focus:text-black disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-term-green;
-}
-@utility term-input {
-  @apply w-full border-b border-white/15 bg-transparent py-1 text-term-fg caret-term-green outline-none transition placeholder:text-term-dim/60 focus:border-term-green;
+/* Keyboard hint, e.g. the "F" next to Find */
+@utility kbd {
+  @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-border-strong bg-surface-2 px-1 font-sans text-[11px] text-muted;
 }

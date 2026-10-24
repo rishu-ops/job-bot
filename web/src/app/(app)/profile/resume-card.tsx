@@ -15,7 +15,7 @@ export function ResumeCard({ fileName, currentSkills }: { fileName: string | nul
     <section className="card p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="font-mono font-bold">Resume</h2>
+          <h2 className="font-semibold">Resume</h2>
           <p className="mt-0.5 text-sm text-muted">
             Used to find your skills and match jobs better, and attached when you email HR.
           </p>

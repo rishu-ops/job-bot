@@ -13,9 +13,9 @@ export function SignOutButton() {
         router.push("/login");
         router.refresh();
       }}
-      className="inline-flex items-center gap-1.5 font-mono text-xs text-muted hover:text-text"
+      className="flex h-8 w-full items-center gap-2 rounded-md px-3 text-sm text-muted hover:bg-surface-2 hover:text-text"
     >
-      <Icon name="logout" className="h-3.5 w-3.5" />
+      <Icon name="logout" className="h-4 w-4" />
       Sign out
     </button>
   );

@@ -36,7 +36,7 @@ export default async function EmailPage() {
         <section className="card p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-mono font-bold">1. Your mailbox</h2>
+              <h2 className="font-semibold">1. Your mailbox</h2>
               <p className="mt-0.5 text-sm text-muted">Emails go out from your address, so HR replies reach you.</p>
             </div>
             <span className={`tag ${connected ? "bg-good-soft text-good" : "bg-surface-2 text-muted"}`}>
@@ -76,7 +76,7 @@ export default async function EmailPage() {
         <section className="card p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="font-mono font-bold">2. Resume to attach</h2>
+              <h2 className="font-semibold">2. Resume to attach</h2>
               <p className="mt-0.5 text-sm text-muted">The file you uploaded on your job profile goes with every email.</p>
             </div>
             <span className={`tag ${resume ? "bg-good-soft text-good" : "bg-warn-soft text-warn"}`}>
@@ -99,7 +99,7 @@ export default async function EmailPage() {
       </div>
 
       <section className="card mt-5 p-5">
-        <h2 className="font-mono font-bold">3. Email template</h2>
+        <h2 className="font-semibold">3. Email template</h2>
         <p className="mt-0.5 text-sm text-muted">
           Filled in for each job. On the Jobs page you can read and edit every email before it goes out.
         </p>
@@ -118,7 +118,7 @@ export default async function EmailPage() {
       </section>
 
       <section className="card mt-5 overflow-hidden">
-        <h2 className="px-5 pt-5 font-mono font-bold">Sent recently</h2>
+        <h2 className="px-5 pt-5 font-semibold">Sent recently</h2>
         {sent.length === 0 ? (
           <p className="px-5 pb-5 pt-1 text-sm text-muted">Nothing sent yet.</p>
         ) : (

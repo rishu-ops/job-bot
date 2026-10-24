@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
 
-/** Card with a title bar, body and an optional footer link. `flush` drops the body padding (for tables). */
+/** Section title above a card (Vercel "Usage" / "Projects" style), body and an optional footer link. `flush` drops the body padding (for tables). */
 export function Panel({ title, action, footer, children, className = "", flush = false }: {
   title: ReactNode;
   action?: ReactNode;
@@ -12,20 +12,22 @@ export function Panel({ title, action, footer, children, className = "", flush =
   flush?: boolean;
 }) {
   return (
-    <section className={`card flex flex-col overflow-hidden ${className}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2.5">
-        <h2 className="font-mono text-sm font-bold">{title}</h2>
+    <section className={`flex flex-col ${className}`}>
+      <div className="mb-3 flex min-h-6 flex-wrap items-center justify-between gap-2 px-1">
+        <h2 className="text-sm font-semibold">{title}</h2>
         {action}
       </div>
-      <div className={`flex-1 ${flush ? "" : "p-4"}`}>{children}</div>
-      {footer && (
-        <div className="flex justify-end border-t border-border px-4 py-2">
-          <Link href={footer.href} className="inline-flex items-center gap-1 font-mono text-sm text-accent hover:underline">
-            {footer.label}
-            <Icon name="chevronRight" className="h-4 w-4" />
-          </Link>
-        </div>
-      )}
+      <div className="card flex flex-1 flex-col overflow-hidden">
+        <div className={`flex-1 ${flush ? "" : "p-5"}`}>{children}</div>
+        {footer && (
+          <div className="flex justify-end border-t border-border px-4 py-2.5">
+            <Link href={footer.href} className="inline-flex items-center gap-1 text-sm font-medium text-muted transition hover:text-text">
+              {footer.label}
+              <Icon name="arrowRight" className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
@@ -64,20 +66,20 @@ export function Meter({ used, limit, label }: { used: number; limit: number; lab
     <div>
       <div className="mb-1.5 flex items-baseline justify-between text-sm">
         <span>{label}</span>
-        <span className={`font-mono ${text}`}>
+        <span className={`tabular-nums ${text}`}>
           <b className="text-text">{used.toLocaleString()}</b> / {limit.toLocaleString()} ({Math.round(pct)}%)
           {pct >= 90 && " — almost used up"}
         </span>
       </div>
       <div
-        className={`h-2 overflow-hidden rounded-sm ${track}`}
+        className={`h-1.5 overflow-hidden rounded-full ${track}`}
         role="meter"
         aria-valuenow={used}
         aria-valuemin={0}
         aria-valuemax={limit}
         aria-label={label}
       >
-        <div className={`h-full ${fill}`} style={{ width: `${pct}%` }} />
+        <div className={`h-full rounded-full ${fill}`} style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
@@ -92,7 +94,7 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
   return (
     <figure>
       <figcaption className="sr-only">{title}</figcaption>
-      <div className="flex gap-3 font-mono text-xs text-muted" aria-hidden>
+      <div className="flex gap-3 text-xs tabular-nums text-subtle" aria-hidden>
         <div className="flex h-44 flex-col justify-between text-right tabular-nums">
           {ticks.map((t, i) => (
             <span key={t} className={`leading-none ${["-translate-y-1/2", "", "translate-y-1/2"][i]}`}>{t}</span>
@@ -101,7 +103,7 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
         <div className="min-w-0 flex-1">
           <div className="relative h-44">
             <div className="absolute inset-0 flex flex-col justify-between">
-              {ticks.map((t) => <div key={t} className="border-t border-dashed border-white/[0.07]" />)}
+              {ticks.map((t) => <div key={t} className="border-t border-dashed border-border" />)}
             </div>
             <div className="absolute inset-0 flex items-end gap-1 sm:gap-1.5">
               {data.map((d, i) => {
@@ -110,11 +112,11 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
                 const tip = i < 2 ? "left-0" : i > data.length - 3 ? "right-0" : "left-1/2 -translate-x-1/2";
                 return (
                   <div key={d.day} className="group relative flex h-full flex-1 items-end">
-                    <div className={`w-full rounded-t-[2px] ${isPeak ? "bg-accent" : "bg-accent/35 group-hover:bg-accent/70"}`} style={{ height: pct(d.value) }} />
+                    <div className={`w-full rounded-t-[3px] ${isPeak ? "bg-accent" : "bg-accent/30 group-hover:bg-accent/60"}`} style={{ height: pct(d.value) }} />
                     {isPeak && (
                       <span className="absolute inset-x-0 text-center text-text" style={{ bottom: `calc(${pct(d.value)} + 4px)` }}>{d.value}</span>
                     )}
-                    <span className={`pointer-events-none absolute top-0 z-10 hidden whitespace-nowrap rounded border border-border bg-surface-2 px-2 py-1 text-text group-hover:block ${tip}`}>
+                    <span className={`pointer-events-none absolute top-0 z-10 hidden whitespace-nowrap rounded-md border border-border-strong bg-surface-2 px-2 py-1 text-text shadow-lg shadow-black group-hover:block ${tip}`}>
                       {d.value} · {fmtDay(d.day)}
                     </span>
                   </div>
@@ -156,16 +158,16 @@ export function Pipeline({ stages }: { stages: { label: string; value: number; h
         return (
           <li key={s.label}>
             <Link href={s.href} className="group block">
-              <div className="mb-2 flex items-baseline justify-between font-mono text-sm">
-                <span className="text-muted group-hover:text-accent">{s.label}</span>
+              <div className="mb-2 flex items-baseline justify-between text-sm">
+                <span className="font-medium text-muted transition group-hover:text-text">{s.label}</span>
                 <span>
-                  <b className="text-lg tabular-nums">{s.value.toLocaleString()}</b>
+                  <b className="text-lg font-semibold tabular-nums">{s.value.toLocaleString()}</b>
                   {i > 0 && <span className="ml-1.5 text-xs text-muted">{Math.round((s.value / first) * 100)}%</span>}
                 </span>
               </div>
               <div className="flex gap-0.5" aria-hidden>
                 {Array.from({ length: 16 }, (_, j) => (
-                  <span key={j} className={`h-2 flex-1 ${j < lit ? "bg-accent" : "bg-white/[0.08]"}`} />
+                  <span key={j} className={`h-1.5 flex-1 rounded-full ${j < lit ? "bg-accent" : "bg-surface-2"}`} />
                 ))}
               </div>
             </Link>

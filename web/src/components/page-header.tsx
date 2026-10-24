@@ -11,15 +11,15 @@ export function PageHeader({ title, description, action, tabs }: {
   tabs?: Tab[];
 }) {
   return (
-    <div className="mb-6">
+    <div className="mb-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-mono text-2xl font-bold">{title}</h1>
-          {description && <p className="mt-1 text-sm text-muted">{description}</p>}
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">{title}</h1>
+          {description && <p className="mt-1.5 text-sm text-muted">{description}</p>}
         </div>
         {action}
       </div>
-      {tabs && <div className="mt-5"><Tabs tabs={tabs} /></div>}
+      {tabs && <div className="mt-6"><Tabs tabs={tabs} /></div>}
     </div>
   );
 }

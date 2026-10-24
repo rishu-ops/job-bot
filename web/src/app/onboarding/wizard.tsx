@@ -125,7 +125,7 @@ export function Wizard({ firstName }: { firstName: string }) {
 
       <div className="card">
         <div className="p-6 sm:p-8">
-          <p className="mb-2 font-mono text-xs text-accent">
+          <p className="mb-2 text-xs font-medium text-muted">
             Step {step + 1} of {STEPS.length} · {STEPS[step]}
           </p>
 
@@ -310,7 +310,7 @@ export function Wizard({ firstName }: { firstName: string }) {
 function Step({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section>
-      <h1 className="font-mono text-xl font-bold sm:text-2xl">{title}</h1>
+      <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
       {hint && <p className="mt-1.5 text-sm text-muted">{hint}</p>}
       <div className="mt-6">{children}</div>
     </section>

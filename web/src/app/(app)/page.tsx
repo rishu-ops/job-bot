@@ -58,14 +58,14 @@ export default async function DashboardPage() {
         <Panel
           className="lg:col-span-2"
           title="Matching jobs per day"
-          action={<span className="font-mono text-xs text-muted">last 14 days</span>}
+          action={<span className="text-xs text-muted">Last 14 days</span>}
           footer={{ href: "/jobs", label: "View all jobs" }}
         >
           <DailyBars title="Matching jobs found per day" data={perDay} />
         </Panel>
         <div className="grid gap-4">
           <InsightCard label="LinkedIn posts" href="/posts" progress={Math.min(1, postsThisWeek / Math.max(1, newThisWeek))}>
-            <b className="font-mono text-accent">{postsThisWeek}</b> hiring{" "}
+            <b className="font-semibold text-accent">{postsThisWeek}</b> hiring{" "}
             {postsThisWeek === 1 ? "post" : "posts"} matched you this week. Contact the posters directly.
           </InsightCard>
         </div>

@@ -91,14 +91,14 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
         {WINDOWS.map((w) => (
           <Link key={w.key} href={href({ when: w.key === "all" ? "" : w.key, page: 1 })}
             aria-current={w.key === win.key ? "page" : undefined}
-            className={`rounded-md border px-3 py-1 font-mono text-xs ${
-              w.key === win.key ? "border-accent bg-accent-soft text-accent" : "border-border text-muted hover:text-text"
+            className={`inline-flex h-8 items-center rounded-full border px-3.5 text-sm transition ${
+              w.key === win.key ? "border-border-strong bg-surface-2 font-medium text-text" : "border-border text-muted hover:border-border-strong hover:text-text"
             }`}>
             {w.label}
           </Link>
         ))}
         {profile?.postsLastRunAt && (
-          <span className="ml-auto font-mono text-xs text-muted">
+          <span className="ml-auto text-xs text-muted">
             Last searched {profile.postsLastRunAt.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
           </span>
         )}

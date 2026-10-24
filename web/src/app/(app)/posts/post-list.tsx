@@ -35,9 +35,9 @@ function PostCard({ post, filtered }: { post: Post; filtered: boolean }) {
   const when = new Date(post.postedAt);
 
   return (
-    <li className="card p-4 sm:p-5">
+    <li className="card p-4 transition hover:border-border-strong sm:p-5">
       <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface-2 font-mono font-bold text-accent" aria-hidden>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent to-info text-sm font-semibold text-white" aria-hidden>
           {poster[0]?.toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
@@ -50,7 +50,7 @@ function PostCard({ post, filtered }: { post: Post; filtered: boolean }) {
           </p>
         </div>
         {!filtered && (
-          <span className={`shrink-0 rounded px-2 py-0.5 font-mono text-sm font-bold tabular-nums ${scoreClass(post.score)}`} title="Match score">
+          <span className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums ${scoreClass(post.score)}`} title="Match score">
             {post.score}%
           </span>
         )}

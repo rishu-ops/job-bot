@@ -76,7 +76,7 @@ export default async function KeysPage() {
           <section key={p.id} className="card mb-5 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 className="flex items-center gap-2 font-mono font-bold">
+                <h2 className="flex items-center gap-2 font-semibold">
                   {p.name}
                   <span className="tag bg-surface-2 font-normal text-muted">{p.badge}</span>
                 </h2>

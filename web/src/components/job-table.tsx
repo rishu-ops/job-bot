@@ -30,9 +30,9 @@ export type JobRow = {
 };
 
 export function scoreClass(score: number) {
-  if (score >= 85) return "bg-good-soft text-good";
-  if (score >= 70) return "bg-info-soft text-info";
-  return "bg-surface-2 text-muted";
+  if (score >= 85) return "border-good/30 bg-good-soft text-good";
+  if (score >= 70) return "border-accent/30 bg-accent-soft text-accent";
+  return "border-border bg-surface-2 text-muted";
 }
 
 const fmtDate = (d: Date | null) => (d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—");
@@ -47,7 +47,7 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-border text-left font-mono text-xs text-muted">
+          <tr className="border-b border-border bg-[#0d0d0d] text-left text-xs text-muted">
             <th className="w-16 py-2.5 pl-4 pr-2 font-normal">Score</th>
             <th className="px-2 py-2.5 font-normal">Job</th>
             <th className="hidden px-2 py-2.5 font-normal md:table-cell">Location</th>
@@ -64,9 +64,9 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
             const toggle = () => setOpen(isOpen ? null : uj.id);
             return (
               <Fragment key={uj.id}>
-                <tr onClick={toggle} className={`cursor-pointer border-b border-border align-middle last:border-b-0 hover:bg-surface-2/60 ${isOpen ? "bg-surface-2/60" : ""}`}>
+                <tr onClick={toggle} className={`cursor-pointer border-b border-border align-middle last:border-b-0 transition hover:bg-[#111] ${isOpen ? "bg-[#111]" : ""}`}>
                   <td className="py-3 pl-4 pr-2">
-                    <span className={`inline-block w-12 rounded py-0.5 text-center font-mono text-sm font-bold tabular-nums ${scoreClass(uj.score)}`} title="Match score">
+                    <span className={`inline-block w-12 rounded-full border py-0.5 text-center font-mono text-xs font-medium tabular-nums ${scoreClass(uj.score)}`} title="Match score">
                       {uj.score}%
                     </span>
                   </td>
@@ -90,7 +90,7 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
                     {j.links[0] ? sourceName(j.links[0].source) : "—"}
                     {j.links.length > 1 && <span className="badge ml-1.5">+{j.links.length - 1}</span>}
                   </td>
-                  <td className="hidden whitespace-nowrap px-2 py-3 font-mono tabular-nums text-muted lg:table-cell">{fmtDate(j.datePosted)}</td>
+                  <td className="hidden whitespace-nowrap px-2 py-3 tabular-nums text-muted lg:table-cell">{fmtDate(j.datePosted)}</td>
                   <td className="whitespace-nowrap px-2 py-3" onClick={(e) => e.stopPropagation()}>
                     <StatusSelect id={uj.id} status={uj.status} />
                   </td>
@@ -107,8 +107,8 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
                   </td>
                 </tr>
                 {isOpen && (
-                  <tr className="border-b border-border bg-surface-2/30 last:border-b-0">
-                    <td colSpan={7} className="px-4 py-4">
+                  <tr className="border-b border-border bg-[#070707] last:border-b-0">
+                    <td colSpan={7} className="px-5 py-5">
                       <JobDetails uj={uj} />
                     </td>
                   </tr>
@@ -141,7 +141,7 @@ function JobDetails({ uj }: { uj: JobRow }) {
       <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3 lg:grid-cols-5">
         {facts.map(([k, v]) => (
           <div key={k}>
-            <dt className="font-mono text-xs text-muted">{k}</dt>
+            <dt className="text-xs text-muted">{k}</dt>
             <dd className="mt-0.5">{v}</dd>
           </div>
         ))}
@@ -150,7 +150,7 @@ function JobDetails({ uj }: { uj: JobRow }) {
       {uj.flags.length > 0 && (
         <ul className="space-y-1">
           {uj.flags.map((f) => (
-            <li key={f} className="flex gap-1.5 rounded-md bg-warn-soft px-2.5 py-1.5 text-xs text-warn">
+            <li key={f} className="flex gap-1.5 rounded-md border border-warn/20 bg-warn-soft px-2.5 py-1.5 text-xs text-warn">
               <span aria-hidden>▲</span>
               <span><span className="sr-only">Warning: </span>{f}</span>
             </li>
@@ -176,7 +176,7 @@ function JobDetails({ uj }: { uj: JobRow }) {
       <div className="flex flex-wrap gap-2">
         {j.links.slice(0, 4).map((l, i) => (
           <a key={l.url} href={l.url} target="_blank" rel="noreferrer"
-            className={`${i === 0 ? "btn-primary" : "btn-ghost"} px-3 py-1.5 text-xs`}>
+            className={`${i === 0 ? "btn-primary" : "btn-ghost"} h-8 px-3 text-xs`}>
             Apply on {sourceName(l.source)}
             <Icon name="external" className="h-3.5 w-3.5" />
           </a>
@@ -187,8 +187,8 @@ function JobDetails({ uj }: { uj: JobRow }) {
 
       {j.description && (
         <details className="text-sm">
-          <summary className="cursor-pointer font-mono text-muted hover:text-text">Job description</summary>
-          <p className="mt-2 max-h-80 overflow-y-auto whitespace-pre-line rounded-md border border-border bg-bg p-3 text-xs leading-relaxed">
+          <summary className="cursor-pointer font-medium text-muted hover:text-text">Job description</summary>
+          <p className="mt-2 max-h-80 overflow-y-auto whitespace-pre-line rounded-lg border border-border bg-bg p-4 text-xs leading-relaxed text-muted">
             {j.description}
           </p>
         </details>

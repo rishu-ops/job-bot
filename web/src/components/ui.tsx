@@ -26,24 +26,24 @@ export function StatCard({ icon, label, value, change, hint, href }: {
 }) {
   const body = (
     <>
-      <p className="flex items-start gap-2 font-mono text-sm leading-tight text-muted">
+      <p className="flex items-start gap-2 text-sm font-medium leading-tight text-muted">
         <Icon name={icon} className="mt-px h-4 w-4 shrink-0" />
         {label}
         {href && <Icon name="arrowUpRight" className="ml-auto h-4 w-4 shrink-0 opacity-0 transition group-hover:opacity-100" />}
       </p>
-      <p className="mt-auto pt-4 font-mono text-3xl font-bold tabular-nums sm:text-4xl">
+      <p className="mt-auto pt-5 text-3xl font-semibold tabular-nums tracking-tight sm:text-[2.5rem] sm:leading-none">
         {typeof value === "number" ? value.toLocaleString() : value}
       </p>
       {(change !== undefined || hint) && (
-        <p className="mt-1 font-mono text-xs text-muted">
+        <p className="mt-2 text-xs text-muted">
           {change !== undefined && <Delta change={change} />} {hint}
         </p>
       )}
     </>
   );
-  const cls = "card flex flex-col p-4";
+  const cls = "card flex flex-col p-5";
   return href ? (
-    <Link href={href} className={`${cls} group transition hover:border-white/25`}>{body}</Link>
+    <Link href={href} className={`${cls} group transition hover:border-border-strong hover:bg-[#0f0f0f]`}>{body}</Link>
   ) : (
     <section className={cls}>{body}</section>
   );
@@ -51,14 +51,14 @@ export function StatCard({ icon, label, value, change, hint, href }: {
 
 export type TabLink = { href: string; label: string; count?: number; active: boolean };
 
-/** Tabs along a bottom border; the active one is green and underlined. */
+/** Tabs along a bottom border; the active one is white and underlined. */
 export function Tabs({ tabs }: { tabs: TabLink[] }) {
   return (
-    <nav className="flex max-w-full overflow-x-auto border-b border-border font-mono text-sm">
+    <nav className="flex max-w-full gap-1 overflow-x-auto border-b border-border text-sm">
       {tabs.map((t) => (
         <Link key={t.href} href={t.href} aria-current={t.active ? "page" : undefined}
-          className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-2 transition ${
-            t.active ? "border-accent text-accent" : "border-transparent text-muted hover:text-text"
+          className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 pb-3 pt-1 transition ${
+            t.active ? "border-text font-medium text-text" : "border-transparent text-muted hover:text-text"
           }`}>
           {t.label}
           {t.count !== undefined && <span className="badge">{t.count.toLocaleString()}</span>}
@@ -79,25 +79,25 @@ export function InsightCard({ label, children, progress, href }: {
   const filled = Math.round((progress ?? 0) * 12);
   const body = (
     <>
-      <p className="font-mono text-sm text-muted"># {label.toLowerCase()}</p>
+      <p className="text-sm font-medium text-muted">{label}</p>
       <div className="mt-3 flex-1 text-lg leading-snug">{children}</div>
       {progress !== undefined && (
         <div className="mt-4 flex gap-0.5" aria-hidden>
           {Array.from({ length: 12 }, (_, i) => (
-            <span key={i} className={`h-2 flex-1 ${i < filled ? "bg-accent" : "bg-white/[0.08]"}`} />
+            <span key={i} className={`h-1.5 flex-1 rounded-full ${i < filled ? "bg-accent" : "bg-surface-2"}`} />
           ))}
         </div>
       )}
     </>
   );
-  const cls = "card flex h-full flex-col p-4";
-  return href ? <Link href={href} className={`${cls} transition hover:border-white/25`}>{body}</Link> : <div className={cls}>{body}</div>;
+  const cls = "card flex h-full flex-col p-5";
+  return href ? <Link href={href} className={`${cls} transition hover:border-border-strong hover:bg-[#0f0f0f]`}>{body}</Link> : <div className={cls}>{body}</div>;
 }
 
 /** Inline notice, e.g. "notifications are off". */
 export function Notice({ tone = "accent", children, href }: { tone?: "accent" | "warn"; children: ReactNode; href?: string }) {
-  const cls = `mb-5 flex items-center gap-3 rounded-md border px-4 py-2.5 text-sm ${
-    tone === "warn" ? "border-warn/30 bg-warn-soft text-warn" : "border-accent/30 bg-accent-soft text-accent"
+  const cls = `mb-5 flex items-center gap-3 rounded-lg border px-4 py-3 text-sm ${
+    tone === "warn" ? "border-warn/25 bg-warn-soft text-warn" : "border-accent/25 bg-accent-soft text-[#7cb8ff]"
   }`;
   const inner = <>{children}{href && <Icon name="arrowRight" className="ml-auto h-4 w-4 shrink-0" />}</>;
   return href ? <Link href={href} className={`${cls} hover:brightness-110`}>{inner}</Link> : <div className={cls}>{inner}</div>;
