@@ -129,16 +129,20 @@ export function MailboxForm({ initial, connected }: {
   );
 }
 
-export function TestEmailButton() {
-  const [state, action, pending] = useActionState<MailState>(sendTestEmail, {});
+/** Send the template to yourself, or to someone else (a friend checking how it looks). */
+export function TestEmailButton({ ownEmail }: { ownEmail: string }) {
+  const [state, action, pending] = useActionState<MailState, FormData>(sendTestEmail, {});
   return (
-    <form action={action} className="flex flex-wrap items-center gap-3">
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input name="to" type="email" placeholder={ownEmail} aria-label="Send the test to" autoComplete="email"
+        className="input h-8 w-64 py-1 text-xs" />
       <button disabled={pending} className="btn-ghost h-8 px-3 text-xs">
         <Icon name={pending ? "loader" : "send"} className={`h-3.5 w-3.5 ${pending ? "animate-spin" : ""}`} />
-        {pending ? "Sending…" : "Send me a test email"}
+        {pending ? "Sending…" : "Send test email"}
       </button>
       {state.message && <span className="text-xs text-good">{state.message}</span>}
       {state.error && <span className="text-xs text-bad">{state.error}</span>}
+      <p className="hint basis-full">Leave it empty to send it to yourself, or type someone else&apos;s email to show them.</p>
     </form>
   );
 }

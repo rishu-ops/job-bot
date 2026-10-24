@@ -94,10 +94,10 @@ export default async function EmailPage({ searchParams }: PageProps<"/email">) {
               action={<span className={`inline-flex items-center gap-1.5 text-sm ${connected ? "text-good" : "text-muted"}`}>
                 <span className={`h-2 w-2 rounded-full ${connected ? "bg-good" : "bg-border-strong"}`} />{connected ? "Connected" : "Not connected"}</span>}
               footer={connected
-                ? <div className="flex flex-wrap items-center justify-between gap-3">
-                    <TestEmailButton />
+                ? <div className="flex flex-wrap items-start justify-between gap-3">
+                    <TestEmailButton ownEmail={me.email} />
                     <form action={disconnectMailbox}>
-                      <button className="text-sm text-muted transition hover:text-bad">Disconnect mailbox</button>
+                      <button className="h-8 text-sm text-muted transition hover:text-bad">Disconnect mailbox</button>
                     </form>
                   </div>
                 : "Your password is checked with your mail server, then saved encrypted. It's never shown again."}

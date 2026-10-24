@@ -89,9 +89,11 @@ const SAMPLE_JOB = {
   description: "We are looking for a developer with React, TypeScript, Next.js and Node.js experience.",
 };
 
-/** Send the saved template, filled in for a sample job, to the user's own address. */
-export async function sendTestEmail(): Promise<MailState> {
+/** Send the saved template, filled in for a sample job, to the user's own address or one they type in. */
+export async function sendTestEmail(_prev: MailState, form: FormData): Promise<MailState> {
   const user = await requireUser();
+  const typed = String(form.get("to") ?? "").trim();
+  if (typed && !z.email().max(200).safeParse(typed).success) return { error: "Enter a valid email address." };
   const [settings, resume, profile] = await Promise.all([
     db.mailSettings.findUnique({ where: { userId: user.id } }),
     db.resumeFile.findUnique({ where: { userId: user.id } }),
@@ -101,16 +103,17 @@ export async function sendTestEmail(): Promise<MailState> {
   if (!resume) return { error: "Upload your resume on the Job profile page first." };
   const me = { name: settings.fromName || user.name, email: settings.fromEmail };
   const p = { skills: profile?.skills ?? [], experienceYears: profile?.experienceYears ?? 0, resumeText: profile?.resumeText ?? null };
+  const to = typed || settings.fromEmail;
   try {
     await sendWithResume(settings, resume, {
-      to: settings.fromEmail,
+      to,
       subject: `[Test] ${fillTemplate(settings.subject, SAMPLE_JOB, p, me)}`,
       body: fillTemplate(settings.body, SAMPLE_JOB, p, me),
     });
   } catch (e) {
     return { error: smtpError(e) };
   }
-  return { ok: true, message: `Sent to ${settings.fromEmail}` };
+  return { ok: true, message: `Sent to ${to}` };
 }
 
 // ------------------------------------------------------------ one job (Jobs page)
