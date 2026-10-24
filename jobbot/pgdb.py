@@ -288,6 +288,13 @@ class PG:
         return [r["emailed_to"] for r in self.q(
             "SELECT emailed_to FROM user_jobs WHERE user_id = %s AND emailed_at >= %s", user_id, since)]
 
+    def emailed_jobs(self, user_id: str, since: datetime) -> list[dict]:
+        """The emails sent to HR since then, newest first: title, company and the address (as `to`)."""
+        return self.q("""
+            SELECT j.title, j.company, uj.emailed_to AS to
+            FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
+            WHERE uj.user_id = %s AND uj.emailed_at >= %s ORDER BY uj.emailed_at DESC""", user_id, since)
+
     def to_email(self, user_id: str, min_score: int, since: datetime, limit: int) -> list[dict]:
         """Recent matches worth emailing HR about: an HR email, no warnings, not handled yet."""
         return self.q("""

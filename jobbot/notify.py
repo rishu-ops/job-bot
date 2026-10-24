@@ -1,6 +1,9 @@
 """Turn jobs into messages and send them to WhatsApp / Telegram / the console."""
 
+import hashlib
+import hmac
 import logging
+import os
 import time
 from datetime import datetime
 
@@ -11,6 +14,26 @@ log = logging.getLogger("jobbot.notify")
 SOURCE_NAMES = {"linkedin": "LinkedIn", "indeed": "Indeed", "naukri": "Naukri", "glassdoor": "Glassdoor",
                 "google": "Google Jobs", "greenhouse": "Company site", "lever": "Company site",
                 "ashby": "Company site", "linkedin_post": "LinkedIn post"}
+
+
+# The website, for the Interested / Not for me buttons (they call its /api/job-feedback)
+SITE_URL = os.environ.get("SITE_URL", "https://job-radar-pink-six.vercel.app").rstrip("/")
+
+
+def feedback_token(user_job_id: int, value: str) -> str:
+    """Signs a feedback button so it works without signing in; the website checks it with the same key
+    (web/src/lib/feedback.ts, feedbackToken)."""
+    key = os.environ.get("ENCRYPTION_KEY", "").encode()
+    return hmac.new(key, f"job-feedback:{user_job_id}:{value}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def _feedback_buttons(job: dict) -> list[dict]:
+    """Interested / Not for me: saved on the website in the background, and the notification clears."""
+    if not job.get("user_job_id") or not os.environ.get("ENCRYPTION_KEY"):
+        return []
+    return [{"action": "http", "label": label, "method": "POST", "clear": True,
+             "url": f"{SITE_URL}/api/job-feedback?id={job['user_job_id']}&v={value}&t={feedback_token(job['user_job_id'], value)}"}
+            for label, value in (("👍 Interested", "up"), ("👎 Not for me", "down"))]
 
 
 def _contact_lines(job: dict) -> list[str]:
@@ -76,7 +99,7 @@ def _telegram(text: str, env: dict) -> bool:
     return r.ok
 
 
-def _ntfy(jobs: list[dict], env: dict, summary_title: str | None = None) -> bool:
+def _ntfy(jobs: list[dict], env: dict, summary_title: str | None = None, extra: str = "") -> bool:
     """One phone notification per job (tap opens the apply link), or with
     summary_title one notification listing them all (used for the digest)."""
     topic = env.get("NTFY_TOPIC")
@@ -86,6 +109,8 @@ def _ntfy(jobs: list[dict], env: dict, summary_title: str | None = None) -> bool
     server = env.get("NTFY_SERVER", "https://ntfy.sh")
     if summary_title:
         body = "\n\n".join(format_job(i, j).replace("*", "") for i, j in enumerate(jobs, 1))
+        if extra:
+            body = f"{extra}\n\n{body}" if body else extra
         r = requests.post(server, timeout=30, json={
             "topic": topic, "title": summary_title, "message": body[:3900], "tags": ["calendar"]})
         if not r.ok:
@@ -100,12 +125,15 @@ def _ntfy(jobs: list[dict], env: dict, summary_title: str | None = None) -> bool
         lines.append(f"✅ Match {job['score']}% — {job['score_reason']}")
         lines += _contact_lines(job)
         lines.append("Sources: " + ", ".join(SOURCE_NAMES.get(l["source"], l["source"]) for l in job["links"]))
-        # ntfy shows max 3 buttons: apply links first, then "Email HR"
+        # ntfy shows at most 3 buttons: Interested and Not for me, then Email HR or the apply link
+        # (tapping the notification itself opens the apply link)
+        feedback = _feedback_buttons(job)
         buttons = [{"action": "view", "label": f"Apply · {SOURCE_NAMES.get(l['source'], l['source'])}",
                     "url": l["url"], "clear": False} for l in job["links"][:3]]
         if job.get("emails"):
-            buttons = buttons[:2] + [{"action": "view", "label": "Email HR",
-                                      "url": "mailto:" + job["emails"].split(",")[0].strip(), "clear": False}]
+            buttons = [{"action": "view", "label": "Email HR",
+                        "url": "mailto:" + job["emails"].split(",")[0].strip(), "clear": False}] + buttons
+        buttons = feedback + buttons[:3 - len(feedback)]
         r = requests.post(server, timeout=30, json={
             "topic": topic,
             "title": f"{job['score']}% · {job['title']}",
@@ -122,14 +150,40 @@ def _ntfy(jobs: list[dict], env: dict, summary_title: str | None = None) -> bool
     return ok
 
 
+def emailed_lines(rows: list[dict]) -> list[str]:
+    """One line per email sent to HR: "Frontend Developer at Acme → hr@acme.com"."""
+    return [f"{r['title']} at {r['company'] or 'unknown company'} → {r['to']}" for r in rows]
+
+
+def send_note(title: str, lines: list[str], channels: list[str], env: dict, dry_run: bool = False) -> bool:
+    """A plain note (no job buttons), e.g. which HR emails auto-send just sent."""
+    text = "\n".join(lines)
+    if dry_run:
+        print(f"\n{title}\n{text}\n")
+        return True
+    delivered = False
+    for name in channels:
+        try:
+            if name == "ntfy" and env.get("NTFY_TOPIC"):
+                r = requests.post(env.get("NTFY_SERVER", "https://ntfy.sh"), timeout=30, json={
+                    "topic": env["NTFY_TOPIC"], "title": title, "message": text[:3900], "tags": ["email"],
+                    "click": f"{SITE_URL}/email?tab=sent"})
+                delivered |= r.ok
+            elif name in CHANNELS:
+                delivered |= CHANNELS[name][0](f"{title}\n\n{text}", env)
+        except requests.RequestException as e:
+            log.error("%s note error: %s", name, e)
+    return delivered
+
+
 CHANNELS = {"whatsapp": (_whatsapp, 1500), "telegram": (_telegram, 4000)}
 
 
 def send(jobs: list[dict], channels: list[str], env: dict, title: str, dry_run: bool = False,
-         summary: bool = False) -> bool:
+         summary: bool = False, extra: str = "") -> bool:
     """Send to every channel. Returns True if at least one channel got everything.
-    summary=True sends one combined message even on ntfy (for the digest)."""
-    header = f"🔔 {title} ({datetime.now():%d %b, %I:%M %p})"
+    summary=True sends one combined message even on ntfy (for the digest); `extra` goes at its top."""
+    header = f"🔔 {title} ({datetime.now():%d %b, %I:%M %p})" + (f"\n\n{extra}" if extra else "")
     if dry_run:
         print("\n" + "\n\n---\n\n".join(build_messages(jobs, header, 4000)) + "\n")
         return True
@@ -137,7 +191,7 @@ def send(jobs: list[dict], channels: list[str], env: dict, title: str, dry_run: 
     for name in channels:
         if name == "ntfy":
             try:
-                delivered |= _ntfy(jobs, env, summary_title=title if summary else None)
+                delivered |= _ntfy(jobs, env, summary_title=title if summary else None, extra=extra)
             except requests.RequestException as e:
                 log.error("ntfy send error: %s", e)
             continue

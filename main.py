@@ -23,7 +23,7 @@ from jobbot.collectors import collect_shared, from_linkedin_posts, plan_posts, p
 from jobbot.config import ROOT, Role, Settings, settings_from_profile
 from jobbot.keys import decrypt
 from jobbot.models import Job
-from jobbot.notify import send
+from jobbot.notify import emailed_lines, send, send_note
 from jobbot.pgdb import PG, database_url
 from jobbot.scoring import reject_reason, score
 from jobbot.trust import FLAG_PENALTY, check
@@ -173,10 +173,15 @@ def run(dry_run: bool) -> None:
                 pg.release()
         sent += notify_user(pg, u, settings[u["id"]], dry_run)
         try:
-            email_hr(pg, u, dry_run)
+            emailed = email_hr(pg, u, dry_run)
         except Exception:  # a mail problem must not stop the other users' alerts
             log.exception("%s: emailing HR failed", u["email"])
             pg.release()
+            emailed = []
+        if emailed:
+            names, env = channels_for(u)
+            send_note(f"Emailed HR for {len(emailed)} job{'s' if len(emailed) > 1 else ''}",
+                      emailed_lines(emailed) + ["Your resume was attached. Replies come to your inbox."], names, env, dry_run)
 
     pg.finish_run(run_id, len(shared), new_jobs, sent, collectors.stats)
     pg.commit()
@@ -227,18 +232,19 @@ def notify_user(pg: PG, user: dict, s: Settings, dry_run: bool) -> int:
     return 0
 
 
-def email_hr(pg: PG, user: dict, dry_run: bool) -> None:
+def email_hr(pg: PG, user: dict, dry_run: bool) -> list[dict]:
     """Auto-send: email the user's resume to HR for their best new matches, within their daily limit.
-    Each HR address gets at most one email a month, so a company posting many jobs isn't spammed."""
+    Each HR address gets at most one email a month, so a company posting many jobs isn't spammed.
+    Returns what was sent (title, company, to) for the note to the user's phone."""
     mail = pg.mail_settings(user["id"])
     if not mail:
-        return
+        return []
     now = datetime.now(timezone.utc)
     recent = pg.emailed_since(user["id"], now - timedelta(days=30))
     today = len(pg.emailed_since(user["id"], now - timedelta(days=1)))
     room = mail["daily_limit"] - today
     if room <= 0:
-        return
+        return []
     # Only jobs found in the last 3 days: turning auto-send on shouldn't email the whole backlog
     candidates = pg.to_email(user["id"], mail["auto_min_score"], now - timedelta(days=3), room * 3)
     pg.release()
@@ -246,6 +252,7 @@ def email_hr(pg: PG, user: dict, dry_run: bool) -> None:
     name = mail["from_name"] or user["name"]
     skip = set(recent)
     picked: list[tuple[int, str, str, str]] = []
+    jobs_by_id = {j["user_job_id"]: j for j in candidates}
     for job in candidates:
         to = mailer.pick_address(job["emails"], skip)
         if not to:
@@ -256,22 +263,24 @@ def email_hr(pg: PG, user: dict, dry_run: bool) -> None:
         if len(picked) == room:
             break
     if not picked:
-        return
+        return []
     if dry_run:
         for _, to, subject, body in picked:
             print(f"\n--- email to {to} (attached: {mail['resume_name']})\nSubject: {subject}\n\n{body}\n")
-        return
+        return []
 
     try:
         password = decrypt(mail["password_encrypted"])
     except Exception as e:
         log.error("%s: can't decrypt the mailbox password: %s", user["email"], e)
-        return
+        return []
     messages = [(uj_id, mailer.build(mail, to, subject, body)) for uj_id, to, subject, body in picked]
     sent_ids = set(mailer.send_all(mail, password, messages))
     pg.mark_emailed([(uj_id, to) for uj_id, to, _, _ in picked if uj_id in sent_ids])
     pg.commit()
     log.info("%s: emailed HR for %d job(s)", user["email"], len(sent_ids))
+    return [{"title": jobs_by_id[uj_id]["title"], "company": jobs_by_id[uj_id]["company"], "to": to}
+            for uj_id, to, _, _ in picked if uj_id in sent_ids]
 
 
 def digest(dry_run: bool) -> None:
@@ -280,8 +289,10 @@ def digest(dry_run: bool) -> None:
     for u in pg.active_users():
         names, env = channels_for(u)
         top = pg.recent_notified(u["id"], since, 10)
-        if top and (names or dry_run):
-            send(top, names, env, "Daily digest — top jobs from the last 24h", dry_run=dry_run, summary=True)
+        emailed = pg.emailed_jobs(u["id"], since)
+        extra = "\n".join([f"Emailed HR for {len(emailed)} job{'s' if len(emailed) > 1 else ''}:"] + emailed_lines(emailed)) if emailed else ""
+        if (top or emailed) and (names or dry_run):
+            send(top, names, env, "Daily digest — top jobs from the last 24h", dry_run=dry_run, summary=True, extra=extra)
 
 
 if __name__ == "__main__":
