@@ -23,7 +23,7 @@ const cleanName = (s: string) => s.toLowerCase().replace(/[{}]/g, "").replace(/\
 
 /** LinkedIn post searches, as settings sections: the phrases, the placeholders they use ({role}, {city} and the
  *  user's own), how often they run with what that costs in searches, and a preview of every search. */
-export function PostSearches({ phrases: initialPhrases, areas: initialAreas, vars: initialVars, everyHours: initialHours, roles, cities, help }: {
+export function PostSearches({ phrases: initialPhrases, areas: initialAreas, vars: initialVars, everyHours: initialHours, roles, cities, help, usedThisMonth }: {
   phrases: string[];
   areas: string[];
   vars: PostVars;
@@ -33,6 +33,8 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
   cities: string[];
   /** shown under the phrases, e.g. the ChatGPT keyword prompt box */
   help?: ReactNode;
+  /** searches the user's key has really made since the 1st */
+  usedThisMonth: number;
 }) {
   const [phrases, setPhrases] = useState(initialPhrases.length ? initialPhrases : DEFAULT_POST_PHRASES);
   const [areas, setAreas] = useState(initialAreas);
@@ -46,7 +48,7 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
   const kept = phrases.map((p) => p.trim()).filter(Boolean);
   const queries = postQueries(kept, roles, areas, cities, vars);
   const plan = postsPlan(queries.length, everyHours);
-  const usedPct = Math.min(100, Math.round((plan.perMonth / 1000) * 100));
+  const plannedPct = Math.min(100, Math.round((plan.perMonth / 1000) * 100));
   const schedules = SCHEDULES.some((s) => s.hours === initialHours)
     ? SCHEDULES
     : [...SCHEDULES, { hours: initialHours, label: `Every ${days(initialHours)}` }];
@@ -197,13 +199,19 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
           </select>
           <div className="min-w-64 flex-1">
             <div className="mb-1.5 flex items-baseline justify-between text-sm">
-              <span className="text-muted">Free searches used per month</span>
-              <span className="tabular-nums">~{plan.perMonth.toLocaleString()} <span className="text-muted">of 1,000</span></span>
+              <span className="text-muted">Planned per month</span>
+              <span className="tabular-nums">about {plan.perMonth.toLocaleString()} <span className="text-muted">of your 1,000 free searches</span></span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
-              <div className={`h-full rounded-full ${usedPct >= 90 ? "bg-warn" : "bg-text"}`} style={{ width: `${usedPct}%` }} />
+            {/* the plan, with what's really been used this month drawn over it */}
+            <div className="relative h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+              <div className="absolute inset-y-0 left-0 rounded-full bg-border-strong" style={{ width: `${plannedPct}%` }} />
+              <div className="absolute inset-y-0 left-0 rounded-full bg-text" style={{ width: `${Math.min(100, (usedThisMonth / 1000) * 100)}%` }} />
             </div>
-            <p className="mt-2 text-xs text-muted">
+            <p className="mt-2 text-xs">
+              <span className="text-text tabular-nums">{usedThisMonth.toLocaleString()}</span>
+              <span className="text-muted"> used so far this month. The bot keeps under the free limit on its own.</span>
+            </p>
+            <p className="mt-1 text-xs text-muted">
               {queries.length === 0 ? "No searches yet: add a phrase." : plan.revisitHours <= everyHours ? (
                 <>All {queries.length} searches run {SCHEDULES.find((s) => s.hours === everyHours)?.label.toLowerCase() ?? `every ${days(everyHours)}`}, each
                   looking at posts from the past week.</>

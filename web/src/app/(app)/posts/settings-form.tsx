@@ -10,13 +10,14 @@ import type { PostVars } from "@/lib/posts";
 import { PostSearches } from "./post-searches";
 
 /** LinkedIn post search settings: on/off, placeholders, phrases, how often. */
-export function PostSettingsForm({ initial, roles, cities, profile }: {
+export function PostSettingsForm({ initial, roles, cities, profile, usedThisMonth }: {
   initial: { postsEnabled: boolean; postsPhrases: string[]; postsAreas: string[]; postsVars: PostVars; postsEveryHours: number };
   /** the job types and cities from the job profile */
   roles: string[];
   cities: string[];
   /** for the ChatGPT keyword prompt */
   profile: PromptProfile;
+  usedThisMonth: number;
 }) {
   const [state, action, pending] = useActionState<SaveState, FormData>(savePostSettings, {});
   const { count, savedTick, formProps } = useUnsavedChanges(state);
@@ -30,7 +31,7 @@ export function PostSettingsForm({ initial, roles, cities, profile }: {
           info="Many companies post “we're hiring” on LinkedIn instead of on job sites. The bot searches for these posts with your free Tavily (or Brave) key and scores them like jobs, so you can contact the poster directly." />
       </Section>
       <PostSearches phrases={initial.postsPhrases} areas={initial.postsAreas} vars={initial.postsVars}
-        everyHours={initial.postsEveryHours} roles={roles} cities={cities} help={<KeywordHelp profile={profile} />} />
+        everyHours={initial.postsEveryHours} roles={roles} cities={cities} help={<KeywordHelp profile={profile} />} usedThisMonth={usedThisMonth} />
       <SaveBar pending={pending} count={count} savedTick={savedTick} state={state} />
     </form>
   );

@@ -143,7 +143,12 @@ const tabs = ({ matches, filtered, active }: { matches?: number; filtered?: numb
 
 /** The "Search settings" tab: whether and how to search LinkedIn posts. */
 async function PostSettings({ userId }: { userId: string }) {
-  const profile = await db.profile.findUnique({ where: { userId } });
+  const monthStart = new Date(new Date().toISOString().slice(0, 7) + "-01");
+  const [profile, used] = await Promise.all([
+    db.profile.findUnique({ where: { userId } }),
+    // searches the post-search key (Tavily or Brave) really made this month
+    db.apiUsage.aggregate({ where: { userId, day: { gte: monthStart }, provider: { in: ["tavily", "brave"] } }, _sum: { requests: true } }),
+  ]);
   return (
     <>
       <PageHeader title="LinkedIn posts" description="Whether to search for “we're hiring” posts, and what to search for."
@@ -156,6 +161,7 @@ async function PostSettings({ userId }: { userId: string }) {
             cities={profile.locations}
             profile={{ roles: profile.roles as Role[], skills: profile.skills, experienceYears: profile.experienceYears,
               locations: profile.locations, description: profile.description }}
+            usedThisMonth={used._sum.requests ?? 0}
           />
         ) : (
           <div className="card p-10 text-center text-sm text-muted">
