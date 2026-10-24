@@ -7,6 +7,7 @@ import { InfoTip } from "@/components/info-tip";
 import { Switch } from "@/components/ui";
 import { EMAIL_PLACEHOLDERS } from "@/lib/types";
 import { saveMailbox, saveTemplate, sendTestEmail, type MailState } from "./actions";
+import { GmailPreview } from "./gmail-preview";
 
 /** Tabs of the Email to HR page. */
 export type EmailTab = "setup" | "template" | "auto" | "sent";
@@ -143,7 +144,7 @@ export function TestEmailButton() {
 }
 
 /** Template (subject + body with a live preview) and the auto-send settings: one form, shown on two tabs. */
-export function TemplateForm({ tab, initial, defaults, sample, connected, sentToday }: {
+export function TemplateForm({ tab, initial, defaults, sample, connected, sentToday, resumeName }: {
   tab: EmailTab;
   initial: { subject: string; body: string; autoSend: boolean; autoMinScore: number; dailyLimit: number };
   defaults: { subject: string; body: string };
@@ -151,6 +152,7 @@ export function TemplateForm({ tab, initial, defaults, sample, connected, sentTo
   sample: Record<string, string>;
   connected: boolean;
   sentToday: number;
+  resumeName: string | null;
 }) {
   const [state, action, pending] = useActionState<MailState, FormData>(saveTemplate, {});
   const [subject, setSubject] = useState(initial.subject);
@@ -176,7 +178,7 @@ export function TemplateForm({ tab, initial, defaults, sample, connected, sentTo
     <form action={action} hidden={tab !== "template" && tab !== "auto"} {...formProps}>
       <div hidden={tab !== "template"}>
         <Section id="template" title="Email template"
-          info={<>Words in curly brackets are filled in for each job: <b>{"{job_title}"}</b> becomes the job&apos;s title, <b>{"{skills}"}</b> up to 5 of your skills (the ones the job asks for first). Hover a placeholder button to see what it becomes.</>}
+          info={<>Words in curly brackets are filled in for each job: <b>{"{job_title}"}</b> becomes the job&apos;s title, <b>{"{skills}"}</b> those of your skills the job asks for (up to 5). Hover a placeholder button to see what it becomes.</>}
           description="Click a placeholder to put it where your cursor is. It's replaced with the job's details when sent."
           action={<button type="button" onClick={() => { setSubject(defaults.subject); setBody(defaults.body); }}
             className="text-xs text-muted hover:text-text">Reset to default</button>}>
@@ -197,18 +199,9 @@ export function TemplateForm({ tab, initial, defaults, sample, connected, sentTo
           </div>
         </Section>
 
-        <Section id="preview" title="Preview" description={`How it reads for a sample job: ${sample.job_title} at ${sample.company}.`}>
-          <div className="overflow-hidden rounded-lg border border-border bg-bg">
-            <div className="space-y-1 border-b border-border px-4 py-3 text-sm">
-              <p><span className="inline-block w-16 text-muted">From</span>{sample.my_name} &lt;{sample.my_email}&gt;</p>
-              <p><span className="inline-block w-16 text-muted">To</span>hr@{sample.company.toLowerCase().split(" ")[0]}.com</p>
-              <p className="font-medium"><span className="inline-block w-16 font-normal text-muted">Subject</span>{fill(subject)}</p>
-            </div>
-            <p className="whitespace-pre-line px-4 py-4 text-sm leading-relaxed">{fill(body)}</p>
-            <div className="flex items-center gap-2 border-t border-border px-4 py-2.5 text-xs text-muted">
-              <Icon name="file" className="h-3.5 w-3.5" />Your resume is attached
-            </div>
-          </div>
+        <Section id="preview" title="Preview" description={`How HR sees it in Gmail, for a sample job: ${sample.job_title} at ${sample.company}.`}>
+          <GmailPreview fromName={sample.my_name} fromEmail={sample.my_email} resumeName={resumeName}
+            to={`hr@${sample.company.toLowerCase().split(" ")[0]}.com`} subject={fill(subject)} body={fill(body)} />
         </Section>
       </div>
 

@@ -28,17 +28,32 @@ def _join(items: list[str]) -> str:
     return ", ".join(items[:-1]) + f" and {items[-1]}" if len(items) > 1 else "".join(items)
 
 
+# Longer skills that contain a shorter one: "React Native" in a post doesn't mean React
+COMPOUNDS = ["react native", "c++", "c#", "objective-c", "vue native", "node-red"]
+
+
+def _without_longer(alias: str, text: str, others: list[str]) -> str:
+    """The job text without the longer skills (from the user's list and COMPOUNDS) that contain `alias`."""
+    for o in others:
+        if len(o) > len(alias) and _spelled_in(alias, o):
+            text = re.sub(rf"(?<![a-z0-9.]){re.escape(o)}(?![a-z0-9])", " ", text, flags=re.I)
+    return text
+
+
 def skills_for(skills: list[str], job_text: str, resume_text: str) -> str:
-    """Up to 5 of the user's skills, the ones the job mentions first."""
+    """The user's skills that the job asks for (up to 5). Skills the job doesn't mention are left out;
+    if it names none of them, the first 3 skills on the profile are used."""
+    every = [a.lower() for s in skills for a in s.split("|")] + COMPOUNDS
     named = []
     for s in skills:
         aliases = s.split("|")
-        in_job = any(_spelled_in(a, job_text) for a in aliases)
+        others = [o for o in every if o not in aliases]
+        in_job = any(_spelled_in(a, _without_longer(a, job_text, others)) for a in aliases)
         name = next((n for a in aliases if (n := _spelled_in(a, resume_text) or _spelled_in(a, job_text))),
                     aliases[0][:1].upper() + aliases[0][1:])
         named.append((name, in_job))
-    picked = [n for n, j in named if j] + [n for n, j in named if not j]
-    return _join(list(dict.fromkeys(picked[:5])))
+    asked = [n for n, j in named if j]
+    return _join(list(dict.fromkeys((asked or [n for n, _ in named][:3])[:5])))
 
 
 def experience_text(years: float) -> str:

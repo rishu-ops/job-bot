@@ -173,6 +173,7 @@ export default async function EmailPage({ searchParams }: PageProps<"/email">) {
           sample={sample}
           connected={connected}
           sentToday={sentToday}
+          resumeName={resume?.fileName ?? null}
         />
       </div>
     </>

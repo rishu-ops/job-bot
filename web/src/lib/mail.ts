@@ -37,16 +37,31 @@ function joinList(items: string[]): string {
   return items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
-/** Up to 5 of the user's skills, the ones the job mentions first, spelled like the resume or job post spells them. */
+// Longer skills that contain a shorter one: "React Native" in a post doesn't mean React
+const COMPOUNDS = ["react native", "c++", "c#", "objective-c", "vue native", "node-red"];
+
+/** The job text without the longer skills (from the user's list and COMPOUNDS) that contain `alias`. */
+function withoutLonger(alias: string, text: string, others: string[]): string {
+  const a = alias.toLowerCase();
+  return others
+    .filter((o) => o.length > a.length && spelledIn(a, o))
+    .reduce((t, o) => t.replace(new RegExp(`(?<![a-z0-9.])${escape(o)}(?![a-z0-9])`, "gi"), " "), text);
+}
+
+/** The user's skills that the job asks for (up to 5), spelled like the resume or job post spells them.
+ *  Skills the job doesn't mention are left out, so a frontend post doesn't get "Node.js". If the post
+ *  names none of them, the first 3 skills on the profile are used. */
 export function skillsFor(skills: string[], jobText: string, resumeText: string): string {
+  const all = [...skills.flatMap((s) => s.split("|")), ...COMPOUNDS].map((a) => a.toLowerCase());
   const named = skills.map((s) => {
     const aliases = s.split("|");
-    const inJob = aliases.some((a) => spelledIn(a, jobText));
+    const inJob = aliases.some((a) => spelledIn(a, withoutLonger(a, jobText, all.filter((o) => !aliases.includes(o)))));
     const name = aliases.map((a) => spelledIn(a, resumeText) ?? spelledIn(a, jobText)).find(Boolean)
       ?? aliases[0].charAt(0).toUpperCase() + aliases[0].slice(1);
     return { name, inJob };
   });
-  const picked = [...named.filter((s) => s.inJob), ...named.filter((s) => !s.inJob)].slice(0, 5);
+  const asked = named.filter((s) => s.inJob);
+  const picked = (asked.length ? asked : named.slice(0, 3)).slice(0, 5);
   return joinList([...new Set(picked.map((s) => s.name))]);
 }
 

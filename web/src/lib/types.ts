@@ -44,7 +44,7 @@ export const EMAIL_PLACEHOLDERS = [
   ["{location}", "the job's city"],
   ["{my_name}", "your name"],
   ["{my_email}", "your email"],
-  ["{skills}", "up to 5 of your skills, the ones the job asks for first"],
+  ["{skills}", "your skills that the job asks for (up to 5)"],
   ["{experience}", "your experience, e.g. “2 years”"],
 ] as const;
 
