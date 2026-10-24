@@ -58,15 +58,15 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted">
-            <th className="w-20 py-2.5 pl-4 pr-2 font-normal"><span className="inline-flex items-center">Score<InfoTip side="left"><>Every job gets 0–100 points: up to <b>40</b> for the title matching your job types, <b>40</b> for how many of your skills it mentions and <b>20</b> for experience. Each ⚠ warning takes 8 points off.</></InfoTip></span></th>
+            <th className="w-20 py-2.5 pl-4 pr-3 text-right font-normal"><span className="inline-flex items-center">Score<InfoTip side="left"><>Every job gets 0–100 points: up to <b>40</b> for the title matching your job types, <b>40</b> for how many of your skills it mentions and <b>20</b> for experience. Each ⚠ warning takes 8 points off.</></InfoTip></span></th>
             <th className="px-2 py-2.5 font-normal">Job</th>
             <th className="hidden px-2 py-2.5 font-normal md:table-cell">Location</th>
             <th className="hidden px-2 py-2.5 font-normal lg:table-cell">Source</th>
-            <th className="hidden px-2 py-2.5 font-normal lg:table-cell">Posted</th>
+            <th className="hidden px-2 py-2.5 text-right font-normal lg:table-cell">Posted</th>
             <th className="px-2 py-2.5 font-normal"><span className="inline-flex items-center">Status<InfoTip side="right">
               <b>New</b>: just found. <b>Notified</b>: sent to your phone. Change it to <b>Applied</b>, <b>Interview</b> or <b>Offer</b> as you go, or <b>Not interested</b> to hide it.
             </InfoTip></span></th>
-            <th className="hidden px-2 py-2.5 font-normal sm:table-cell"><span className="inline-flex items-center">Match?<InfoTip side="right">Tell the bot if this is a good match. It learns from your answers: jobs like your 👍 ones rank higher, like your 👎 ones lower.</InfoTip></span></th>
+            <th className="hidden px-2 py-2.5 font-normal sm:table-cell"><span className="inline-flex items-center">Match?<InfoTip side="right">Tell the bot if this is a good match. It learns from your answers: jobs like your good matches rank higher, like the ones you turned down lower.</InfoTip></span></th>
             <th className="w-10 py-3 pr-3"><span className="sr-only">Details</span></th>
           </tr>
         </thead>
@@ -75,7 +75,7 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
             const j = uj.job;
             return (
               <tr key={uj.id} onClick={() => setOpenId(uj.id)} className="group cursor-pointer border-b border-border align-middle transition last:border-b-0 hover:bg-[#111]">
-                <td className="py-3 pl-4 pr-2">
+                <td className="py-3 pl-4 pr-3 text-right">
                   <span className={`text-sm font-semibold tabular-nums ${scoreClass(uj.score)}`} title="Match score">
                     {uj.score}<span className="text-xs font-normal text-muted">%</span>
                   </span>
@@ -101,7 +101,7 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
                   {j.links[0] ? sourceName(j.links[0].source) : "—"}
                   {j.links.length > 1 && <span className="badge ml-1.5">+{j.links.length - 1}</span>}
                 </td>
-                <td className="hidden whitespace-nowrap px-2 py-3 tabular-nums text-muted lg:table-cell">{fmtDate(j.datePosted)}</td>
+                <td className="hidden whitespace-nowrap px-2 py-3 text-right tabular-nums text-muted lg:table-cell">{fmtDate(j.datePosted)}</td>
                 <td className="whitespace-nowrap px-2 py-3" onClick={(e) => e.stopPropagation()}>
                   <StatusSelect id={uj.id} status={uj.status} />
                 </td>

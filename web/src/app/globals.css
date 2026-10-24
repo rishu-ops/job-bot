@@ -1,36 +1,40 @@
 @import "tailwindcss";
 
-/* Vercel / Geist dark theme: pure black canvas, near-black cards with hairline borders,
-   white primary buttons, blue for links and selection */
+/* Neon-console dark theme: the frame (top bar + sidebar) is one dark grey, the page sits on a black
+   sheet inset beside it; 1px lines of a few levels, tight corners, and neon green as the one hue,
+   kept to data, status and the single primary action */
 :root {
   color-scheme: dark;
 
-  --bg: #000000;
-  --sidebar: #000000;
-  --surface: #0a0a0a;
-  --surface-2: #1a1a1a;
-  --border: #242424;
-  --border-strong: #333333;
-  --text: #ededed;
-  --muted: #a1a1a1;
-  --subtle: #8f8f8f;
-  --accent: #3291ff;
-  --accent-fg: #ffffff;
-  --accent-soft: #0b1d36;
-  --nav-active: #1f1f1f;
+  --bg: #000000;          /* the page sheet */
+  --chrome: #121212;      /* top bar and sidebar */
+  --sidebar: #121212;
+  --surface: #0a0a0a;     /* cards on the sheet */
+  --surface-2: #1c1c1c;   /* hover, chips, the active nav pill */
+  --border: #262626;
+  --border-strong: #3d3d3d; /* controls and outlined buttons */
+  --text: #ffffff;
+  --muted: #b4b4b4;
+  --subtle: #949494;
+  --accent: #00e599;
+  --accent-fg: #000000;
+  --accent-soft: #0b2a20;
+  --nav-active: #262626;
   --info: #2fb8a6;
   --info-soft: #0b2623;
-  --good: #3ecf6e;
-  --good-soft: #0d2a17;
+  /* green is the accent, so "good" is the accent too */
+  --good: #00e599;
+  --good-soft: #0b2a20;
   --warn: #f5a524;
   --warn-soft: #2e1f05;
-  --bad: #ff4d4f;
-  --bad-soft: #330f10;
+  --bad: #ff5c6c;
+  --bad-soft: #33121a;
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-sidebar: var(--sidebar);
+  --color-chrome: var(--chrome);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
   --color-border: var(--border);
@@ -70,25 +74,30 @@ body {
 }
 
 ::selection {
-  background: rgb(50 145 255 / 0.35);
+  background: rgb(0 229 153 / 0.3);
 }
 
-/* Shared form controls and surfaces (used on every page) */
+/* Shared form controls and surfaces (used on every page). Tight corners: 4px controls, 6px cards. */
 @utility input {
-  @apply w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text outline-none transition placeholder:text-subtle hover:border-border-strong focus:border-muted focus:ring-2 focus:ring-white/10;
+  @apply w-full rounded border border-border-strong bg-bg px-3 py-2 text-sm text-text outline-none transition placeholder:text-subtle hover:border-[#555] focus:border-text focus:ring-0;
 }
 @utility btn {
-  @apply inline-flex h-9 items-center justify-center gap-2 rounded-md px-3.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex h-8 items-center justify-center gap-2 rounded px-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
 }
-/* White button with black text, like Vercel's "Upgrade" */
+/* White fill, black label: the one primary action on a screen */
 @utility btn-primary {
-  @apply btn bg-text text-black hover:bg-white/80;
+  @apply btn bg-text text-black hover:bg-[#d9d9d9];
 }
+/* Outlined: every other action */
 @utility btn-ghost {
-  @apply btn border border-border bg-surface text-text hover:border-border-strong hover:bg-surface-2;
+  @apply btn border border-border-strong bg-transparent text-text hover:border-[#666] hover:bg-surface-2;
+}
+/* Green outline, like Neon's "Connect": the shell's main action only */
+@utility btn-accent {
+  @apply btn border border-accent bg-transparent text-accent hover:bg-accent-soft;
 }
 @utility card {
-  @apply rounded-lg border border-border bg-surface;
+  @apply rounded-md border border-border bg-surface;
 }
 @utility label {
   @apply mb-1.5 block text-sm font-medium text-text;
@@ -98,7 +107,7 @@ body {
 }
 /* Small count, e.g. next to a tab label */
 @utility badge {
-  @apply rounded-full bg-surface-2 px-2 py-0.5 text-xs font-medium tabular-nums text-muted;
+  @apply rounded bg-surface-2 px-1.5 py-0.5 text-xs font-medium tabular-nums text-muted;
 }
 /* Status word such as "Saved" or "No key"; add the colours */
 @utility tag {
@@ -113,7 +122,7 @@ body {
 select.input {
   appearance: none;
   padding-right: 2.25rem;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b4b4b4' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
   background-size: 14px;

@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { JOB_TABS } from "@/lib/types";
 import type { OwnerLinks } from "@/lib/owner";
 import { BrandIcon, Icon, Logo, type IconName } from "./icons";
 import { SignOutButton } from "./sign-out-button";
@@ -21,63 +20,87 @@ const NAV: NavItem[] = [
 ];
 
 const isActive = (path: string, href: string) => (href === "/" ? path === "/" : path.startsWith(href));
-const pageLabel = (path: string) => NAV.find((n) => isActive(path, n.href))?.label ?? "Overview";
 
-/** Vercel-style dashboard frame: sidebar (team row, Find box, nav, user menu) and a top bar. On phones the sidebar is a drawer. */
-export function AppShell({ user, owner, children }: {
+/** What the sidebar's scope box shows: the main job type, like Neon's project and branch switcher. */
+export type ShellScope = { title: string; detail: string };
+/** The shell's one green action, chosen by the layout from what the user still needs. */
+export type ShellAction = { label: string; href: string; icon: IconName };
+
+/** Neon-console frame: one dark grey top bar and sidebar, the page on a black sheet inset beside them.
+ *  On phones the sidebar is a drawer and the search moves into it. */
+export function AppShell({ user, owner, scope, action, children }: {
   user: ShellUser;
   owner: OwnerLinks;
+  scope: ShellScope;
+  action: ShellAction;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
-  const first = user.name.split(" ")[0] || user.email.split("@")[0];
 
   return (
-    <div className="min-h-screen md:flex">
-      {open && <div className="fixed inset-0 z-30 bg-black/70 md:hidden" onClick={close} aria-hidden />}
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-border bg-sidebar transition-transform md:sticky md:top-0 md:h-screen md:shrink-0 md:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
-        }`}
-      >
-        <div className="flex h-16 items-center gap-2.5 px-4">
+    <div className="min-h-screen bg-chrome">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-3 bg-chrome px-3 md:px-4">
+        <button onClick={() => setOpen(true)} className="rounded p-1.5 text-muted hover:text-text md:hidden" aria-label="Open menu">
+          <Icon name="menu" className="h-5 w-5" />
+        </button>
+        <Link href="/" className="flex shrink-0 items-center gap-2 md:w-52">
           <Logo />
-          <p className="truncate text-sm font-semibold">{first}&apos;s jobs</p>
-          <button onClick={close} className="ml-auto text-muted hover:text-text md:hidden" aria-label="Close menu">
-            <Icon name="close" className="h-5 w-5" />
-          </button>
+          <span className="text-[15px] font-bold tracking-tight">Job Radar</span>
+        </Link>
+        <div className="hidden flex-1 justify-center lg:flex">
+          <Suspense><FindBox onNavigate={close} /></Suspense>
         </div>
+        <div className="ml-auto flex items-center gap-1 lg:ml-0">
+          <span className="hidden items-center gap-1 sm:flex"><OwnerIcons owner={owner} /></span>
+          <Link href="/notifications" aria-label="Notifications" title="Notifications"
+            className="inline-flex h-8 w-8 items-center justify-center rounded text-muted transition hover:bg-surface-2 hover:text-text">
+            <Icon name="bell" className="h-4 w-4" />
+          </Link>
+          <UserMenu user={user} />
+        </div>
+      </header>
 
-        <Suspense fallback={<div className="flex-1" />}>
-          <FindBox onNavigate={close} />
-          <Nav onNavigate={close} />
-        </Suspense>
-
-        <UserMenu user={user} />
-      </aside>
-
-      <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-border bg-bg px-5 sm:px-8 lg:px-12 xl:px-16">
-          <div className="flex min-w-0 items-center gap-3">
-            <button onClick={() => setOpen(true)} className="text-muted hover:text-text md:hidden" aria-label="Open menu">
-              <Icon name="menu" className="h-5 w-5" />
+      <div className="md:flex">
+        {open && <div className="fixed inset-0 z-40 bg-black/70 md:hidden" onClick={close} aria-hidden />}
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-chrome px-3 pb-3 pt-3 transition-transform md:sticky md:top-14 md:z-0 md:h-[calc(100vh-3.5rem)] md:w-56 md:shrink-0 md:translate-x-0 md:pt-1 ${
+            open ? "translate-x-0" : "-translate-x-full"
+          }`}
+        >
+          <div className="mb-3 flex items-center justify-between md:hidden">
+            <span className="text-sm font-semibold">Menu</span>
+            <button onClick={close} className="rounded p-1 text-muted hover:text-text" aria-label="Close menu">
+              <Icon name="close" className="h-5 w-5" />
             </button>
           </div>
-          <Suspense>
-            <PageTitle />
+          <div className="mb-3 lg:hidden"><Suspense><FindBox onNavigate={close} /></Suspense></div>
+
+          <Link href="/profile" onClick={close} title="Change your job search"
+            className="group mb-3 flex items-center gap-2 rounded-md border border-border-strong bg-bg px-3 py-2 transition hover:border-[#666]">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xs text-muted">{scope.detail}</span>
+              <span className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold">
+                <Icon name="radar" className="h-3.5 w-3.5 shrink-0 text-muted" />
+                <span className="truncate">{scope.title}</span>
+              </span>
+            </span>
+            <Icon name="chevronsUpDown" className="h-4 w-4 shrink-0 text-muted group-hover:text-text" />
+          </Link>
+
+          <Link href={action.href} onClick={close} className="btn-accent mb-4 w-full">
+            <Icon name={action.icon} className="h-4 w-4" />{action.label}
+          </Link>
+
+          <Suspense fallback={<div className="flex-1" />}>
+            <Nav onNavigate={close} />
           </Suspense>
-          <div className="flex items-center justify-end gap-1">
-            <OwnerIcons owner={owner} />
-            <span className="mx-1.5 h-5 w-px bg-border" aria-hidden />
-            <Link href="/notifications" aria-label="Notifications" title="Notifications"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface-2 hover:text-text">
-              <Icon name="bell" className="h-4 w-4" />
-            </Link>
+        </aside>
+
+        <main className="min-h-[calc(100vh-3.5rem)] min-w-0 flex-1 bg-bg md:rounded-tl-lg md:border-l md:border-t md:border-border">
+          <div className="px-4 py-6 sm:px-8 md:py-8 lg:px-10">
+            <div className="mx-auto max-w-[1240px]">{children}</div>
           </div>
-        </header>
-        <main className="px-5 py-6 sm:px-8 md:py-10 lg:px-12 xl:px-16">
-          <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>
     </div>
@@ -95,7 +118,7 @@ function OwnerIcons({ owner }: { owner: OwnerLinks }) {
     <>
       {links.map((l) => (
         <a key={l.label} href={l.href} target="_blank" rel="noreferrer" aria-label={`${l.label} (opens in a new tab)`} title={l.label}
-          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface-2 hover:text-text">
+          className="inline-flex h-8 w-8 items-center justify-center rounded text-muted transition hover:bg-surface-2 hover:text-text">
           {l.icon}
         </a>
       ))}
@@ -128,11 +151,11 @@ function FindBox({ onNavigate }: { onNavigate: () => void }) {
   };
 
   return (
-    <form onSubmit={submit} className="relative px-3 pb-2">
-      <Icon name="search" className="pointer-events-none absolute left-6 top-1/2 h-4 w-4 -translate-y-[calc(50%+4px)] text-muted" />
-      <input ref={ref} name="q" placeholder="Find…" aria-label="Find jobs"
-        className="h-9 w-full rounded-md border border-border bg-surface pl-9 pr-9 text-sm outline-none transition placeholder:text-muted hover:border-border-strong focus:border-muted" />
-      <kbd className="kbd pointer-events-none absolute right-5 top-1/2 -translate-y-[calc(50%+4px)]">F</kbd>
+    <form onSubmit={submit} role="search" className="relative w-full lg:w-[440px]">
+      <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+      <input ref={ref} name="q" placeholder="Search jobs…" aria-label="Search jobs"
+        className="h-9 w-full rounded border border-border-strong bg-bg pl-9 pr-10 text-sm outline-none transition placeholder:text-muted hover:border-[#555] focus:border-text" />
+      <kbd className="kbd pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2">F</kbd>
     </form>
   );
 }
@@ -141,21 +164,21 @@ function Nav({ onNavigate }: { onNavigate: () => void }) {
   const path = usePathname();
 
   return (
-    <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-1 text-sm">
+    <nav className="-mx-1 flex-1 overflow-y-auto px-1 text-sm" aria-label="Main">
       {NAV.map((item, idx) => {
         const active = isActive(path, item.href);
         return (
           <div key={item.href}>
-            {item.section && idx > 0 && <div className="my-2 border-t border-border" />}
+            {item.section && idx > 0 && <div className="my-3 border-t border-border" />}
             <Link
               href={item.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              className={`flex h-9 items-center gap-2.5 rounded-md px-3 font-medium transition ${
-                active ? "bg-nav-active text-white" : "text-muted hover:bg-surface-2/70 hover:text-text"
+              className={`mb-0.5 flex h-8 items-center gap-2.5 rounded px-2.5 transition ${
+                active ? "bg-nav-active font-semibold text-white" : "text-muted hover:bg-surface-2 hover:text-text"
               }`}
             >
-              <Icon name={item.icon} />
+              <Icon name={item.icon} className="h-4 w-4 shrink-0" />
               {item.label}
             </Link>
           </div>
@@ -165,13 +188,31 @@ function Nav({ onNavigate }: { onNavigate: () => void }) {
   );
 }
 
-/** Avatar + name at the bottom; the "…" button opens a small menu with the email and Sign out. */
+/** Avatar and first name at the top right; opens a menu with the email, Job profile and Sign out. */
 function UserMenu({ user }: { user: ShellUser }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  // close on a click outside or Escape
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  const first = user.name.split(" ")[0] || user.email.split("@")[0];
+
   return (
-    <div className="relative border-t border-border px-4 py-3">
+    <div ref={ref} className="relative ml-1">
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Account menu"
+        className="flex h-8 items-center gap-2 rounded px-1.5 text-sm font-semibold transition hover:bg-surface-2">
+        <Avatar user={user} className="h-6 w-6 text-[11px]" />
+        <span className="hidden max-w-28 truncate sm:inline">{first}</span>
+        <Icon name="chevronDown" className="h-3.5 w-3.5 text-muted" />
+      </button>
       {open && (
-        <div className="absolute inset-x-3 bottom-full mb-2 rounded-lg border border-border bg-surface p-1 shadow-2xl shadow-black">
+        <div role="menu" className="absolute right-0 top-full z-50 mt-1.5 w-64 rounded-md border border-border-strong bg-surface p-1 shadow-2xl shadow-black">
           <div className="flex items-center gap-3 px-3 pb-2.5 pt-2">
             <Avatar user={user} className="h-9 w-9 text-sm" />
             <div className="min-w-0">
@@ -180,21 +221,13 @@ function UserMenu({ user }: { user: ShellUser }) {
             </div>
           </div>
           <div className="border-t border-border pt-1">
-            <Link href="/profile" onClick={() => setOpen(false)} className="flex h-8 items-center gap-2 rounded-md px-3 text-sm text-muted hover:bg-surface-2 hover:text-text">
+            <Link href="/profile" onClick={() => setOpen(false)} className="flex h-8 items-center gap-2 rounded px-3 text-sm text-muted hover:bg-surface-2 hover:text-text">
               <Icon name="user" className="h-4 w-4" />Job profile
             </Link>
             <SignOutButton />
           </div>
         </div>
       )}
-      <div className="flex items-center gap-2.5">
-        <Avatar user={user} className="h-7 w-7 text-xs" />
-        <p className="min-w-0 flex-1 truncate text-sm font-medium">{user.name || user.email}</p>
-        <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label="Account menu"
-          className="flex h-7 w-7 items-center justify-center rounded-full border border-border text-muted hover:border-border-strong hover:text-text">
-          <Icon name="more" className="h-4 w-4" strokeWidth={3} />
-        </button>
-      </div>
     </div>
   );
 }
@@ -215,18 +248,5 @@ function Avatar({ user, className }: { user: ShellUser; className: string }) {
     <span className={`${className} flex shrink-0 items-center justify-center rounded-full bg-surface-2 font-semibold text-text ring-1 ring-border-strong`} aria-hidden>
       {(user.name || user.email)[0]?.toUpperCase()}
     </span>
-  );
-}
-
-/** Centered title in the top bar, e.g. "Overview" or "Jobs · Applied". */
-function PageTitle() {
-  const path = usePathname();
-  const tab = useSearchParams().get("tab");
-  const sub = path === "/jobs" && tab ? JOB_TABS.find((t) => t.key === tab)?.label : null;
-  return (
-    <p className="truncate text-center text-sm font-medium">
-      {pageLabel(path)}
-      {sub && <span className="text-muted"> · {sub}</span>}
-    </p>
   );
 }

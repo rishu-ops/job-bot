@@ -29,16 +29,16 @@ export function StatStrip({ stats }: { stats: Stat[] }) {
               <span className="flex items-center">{s.label}{s.info && <InfoTip side="left">{s.info}</InfoTip>}</span>
               {s.href && <Icon name="arrowUpRight" className="h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100" />}
             </span>
-            <span className="mt-3 block text-3xl font-semibold tabular-nums tracking-tight">{s.value.toLocaleString()}</span>
+            <span className="mt-2 block text-[26px] font-semibold tabular-nums tracking-tight">{s.value.toLocaleString()}</span>
             {s.change !== undefined && <span className="mt-1.5 block text-xs tabular-nums"><Delta change={s.change} period={s.period ?? ""} /></span>}
           </>
         );
         // dividers between cells: right edge except the last in a row, bottom edge on the first row of the 2-up grid
         const edges = `${i % 2 === 0 ? "border-r" : ""} ${i < stats.length - 2 ? "border-b lg:border-b-0" : ""} ${i < stats.length - 1 ? "lg:border-r" : ""} border-border`;
         return s.href ? (
-          <Link key={s.label} href={s.href} className={`group block p-5 transition hover:bg-[#0f0f0f] ${edges}`}>{body}</Link>
+          <Link key={s.label} href={s.href} className={`group block px-5 py-4 transition hover:bg-[#111] ${edges}`}>{body}</Link>
         ) : (
-          <div key={s.label} className={`p-5 ${edges}`}>{body}</div>
+          <div key={s.label} className={`px-5 py-4 ${edges}`}>{body}</div>
         );
       })}
     </section>
@@ -47,19 +47,18 @@ export function StatStrip({ stats }: { stats: Stat[] }) {
 
 export type TabLink = { href: string; label: string; icon?: IconName; count?: number; active: boolean };
 
-/** Tabs along a bottom border: icon, label and a count; the active one is blue with a blue underline. */
+/** Tabs along a bottom rule, Neon style: text only, the active one white with a white underline. */
 export function Tabs({ tabs }: { tabs: TabLink[] }) {
   return (
     <nav className="flex max-w-full gap-6 overflow-x-auto border-b border-border text-sm">
       {tabs.map((t) => (
         <Link key={t.href} href={t.href} scroll={false} aria-current={t.active ? "page" : undefined}
-          className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 pb-3 pt-1 font-medium transition ${
-            t.active ? "border-accent text-accent" : "border-transparent text-muted hover:border-border-strong hover:text-text"
+          className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 pb-2.5 pt-1 font-semibold transition ${
+            t.active ? "border-text text-text" : "border-transparent text-muted hover:text-text"
           }`}>
-          {t.icon && <Icon name={t.icon} className="h-4 w-4" />}
           {t.label}
           {t.count !== undefined && (
-            <span className="rounded-md bg-surface-2 px-1.5 py-px text-xs tabular-nums text-muted">
+            <span className="rounded bg-surface-2 px-1.5 py-px text-xs font-medium tabular-nums text-muted">
               {t.count.toLocaleString()}
             </span>
           )}
@@ -71,7 +70,7 @@ export function Tabs({ tabs }: { tabs: TabLink[] }) {
 
 /** Inline notice, e.g. "notifications are off": a quiet row with a coloured dot, not a filled banner. */
 export function Notice({ tone = "accent", children, href }: { tone?: "accent" | "warn"; children: ReactNode; href?: string }) {
-  const cls = "mb-6 flex items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-sm";
+  const cls = "mb-6 flex items-center gap-3 rounded-md border border-border bg-surface px-4 py-3 text-sm";
   const inner = (
     <>
       <span className={`h-2 w-2 shrink-0 rounded-full ${tone === "warn" ? "bg-warn" : "bg-accent"}`} aria-hidden />

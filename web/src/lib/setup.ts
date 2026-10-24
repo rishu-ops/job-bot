@@ -63,7 +63,7 @@ export const getSetup = cache(async (userId: string) => {
   const tips: Tip[] = [
     // rating needs matches to rate
     ...(matches > 0 && rated < 3 ? [{ id: "rate", title: "Rate a few matches",
-      description: "Give 3 jobs a 👍 or 👎 and the bot learns what you want.", href: "/jobs", cta: "Rate jobs" }] : []),
+      description: "Mark 3 jobs as a good match or not, and the bot learns what you want.", href: "/jobs", cta: "Rate jobs" }] : []),
     ...(!aiKey ? [{ id: "ai", title: "Add a free AI key for smarter matching",
       description: "With Groq or Gemini (free), an AI reads your best matches like a recruiter.", href: "/keys?tab=ai", cta: "Add AI key" }] : []),
   ].filter((t) => !jar.has(TIP_HIDDEN + t.id));

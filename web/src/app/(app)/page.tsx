@@ -1,22 +1,41 @@
 import Link from "next/link";
-import { DailyBars, Panel, Pipeline } from "@/components/charts";
+import { DailyBars, Panel } from "@/components/charts";
+import { DetailGroup, DetailRail } from "@/components/detail-rail";
 import { JobTable } from "@/components/job-table";
 import { PageHeader } from "@/components/page-header";
 import { SourceHealth } from "@/components/source-health";
 import { SetupChecklist, Suggestions } from "@/components/setup-checklist";
+import { Icon } from "@/components/icons";
 import { Notice, StatStrip } from "@/components/ui";
 import { db } from "@/lib/db";
 import { daysAgo, jobRowSelect, matchesPerDay, sourceHealth, toJobRows } from "@/lib/data";
 import { getSetup } from "@/lib/setup";
 import { requireUser } from "@/lib/session";
+import { AI_PROVIDERS } from "@/lib/ai";
+import type { Role } from "@/lib/types";
+
+// The bot runs at these hours, India time (.github/workflows/bot.yml)
+const RUN_HOURS = [9, 15, 21];
+
+/** The next scheduled search, in words: "Today, 3 PM" or "Tomorrow, 9 AM" (`lower`: "today at 3 PM", for inside a sentence). */
+function nextSearch(lower = false, now = new Date()) {
+  const ist = new Date(now.getTime() + 5.5 * 3600_000);
+  const hour = ist.getUTCHours() + ist.getUTCMinutes() / 60;
+  const next = RUN_HOURS.find((h) => h > hour);
+  const h = next ?? RUN_HOURS[0];
+  const day = next === undefined ? "Tomorrow" : "Today";
+  const time = `${h % 12 || 12} ${h < 12 ? "AM" : "PM"}`;
+  return lower ? `${day.toLowerCase()} at ${time}` : `${day}, ${time}`;
+}
 
 export default async function DashboardPage() {
   const user = await requireUser();
   const weekAgo = daysAgo(7);
   const matched = { userId: user.id, status: { not: "rejected" } };
 
-  const [profile, channel, counts, newThisWeek, newLastWeek, top, perDay, health, postsThisWeek, setup, weekTop] = await Promise.all([
-    db.profile.findUnique({ where: { userId: user.id }, select: { paused: true } }),
+  const monthStart = new Date(new Date().toISOString().slice(0, 7) + "-01");
+  const [profile, channel, counts, newThisWeek, newLastWeek, top, perDay, health, postsThisWeek, setup, weekTop, mail, keys, usage] = await Promise.all([
+    db.profile.findUnique({ where: { userId: user.id }, select: { paused: true, roles: true, locations: true, experienceYears: true, minScore: true, postsEnabled: true } }),
     db.notificationChannel.findFirst({ where: { userId: user.id, enabled: true } }),
     db.userJob.groupBy({ by: ["status"], where: { userId: user.id }, _count: true }),
     db.userJob.count({ where: { ...matched, createdAt: { gte: weekAgo } } }),
@@ -36,85 +55,103 @@ export default async function DashboardPage() {
       where: { userId: user.id, createdAt: { gte: weekAgo }, status: { not: "rejected" } },
       orderBy: { score: "desc" }, take: 10, select: { feedback: true, status: true },
     }),
+    db.mailSettings.findUnique({ where: { userId: user.id }, select: { fromEmail: true, passwordEncrypted: true, autoSend: true, autoMinScore: true } }),
+    db.apiKey.findMany({ where: { userId: user.id }, select: { provider: true, last4: true, model: true, createdAt: true } }),
+    db.apiUsage.groupBy({ by: ["provider"], where: { userId: user.id, day: { gte: monthStart } }, _sum: { requests: true } }),
   ]);
   const rated = weekTop.filter((j) => j.feedback || ["applied", "interview", "offer", "not_interested"].includes(j.status));
   const right = weekTop.filter((j) => j.feedback === "up" || ["applied", "interview", "offer"].includes(j.status)).length;
   const count = (...s: string[]) => counts.filter((c) => s.includes(c.status)).reduce((n, c) => n + c._count, 0);
   const applied = count("applied", "interview", "offer");
 
+  const roles = (profile?.roles ?? []) as Role[];
+  const main = roles.find((r) => r.main) ?? roles[0];
+  const cities = (profile?.locations ?? []).filter((c) => c.toLowerCase() !== "remote");
+  const remote = (profile?.locations ?? []).some((c) => c.toLowerCase() === "remote");
+  const searchKey = keys.find((k) => k.provider === "tavily") ?? keys.find((k) => k.provider === "brave");
+  const aiKey = keys.filter((k) => k.model && AI_PROVIDERS.some((p) => p.id === k.provider)).sort((a, b) => +b.createdAt - +a.createdAt)[0];
+  const used = (p?: string) => usage.find((u) => u.provider === p)?._sum.requests ?? 0;
+  const mailbox = !!mail?.fromEmail && !!mail.passwordEncrypted;
+  const monthName = monthStart.toLocaleDateString("en-IN", { month: "short", day: "numeric" });
+
   return (
     <>
       <PageHeader
         title="Overview"
         description={health.lastRun
-          ? `Last search ${health.lastRun.startedAt.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}. The bot searches 3 times a day: 9 AM, 3 PM and 9 PM.`
-          : "No search has run yet. The bot searches 3 times a day: 9 AM, 3 PM and 9 PM."}
+          ? `Last search ${health.lastRun.startedAt.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}. Next one ${nextSearch(true)}.`
+          : `No search has run yet. The first one is ${nextSearch(true)}.`}
+        action={<Link href="/jobs" className="btn-ghost"><Icon name="briefcase" className="h-4 w-4" />All jobs</Link>}
       />
 
-      {setup.show && <SetupChecklist setup={setup} />}
-      <Suggestions tips={setup.tips} />
-      {!setup.show && !channel && <Notice href="/notifications">Turn on phone notifications to get new jobs instantly.</Notice>}
-      {profile?.paused && (
-        <Notice tone="warn" href="/notifications#alerts">Your searches are paused. Turn them back on under Notifications.</Notice>
-      )}
-
-      <StatStrip stats={[
-        { label: "New matches this week", value: newThisWeek, change: newThisWeek - newLastWeek, period: "vs last week", href: "/jobs",
-          info: "Jobs found in the last 7 days that passed your filters and reached your minimum score." },
-        { label: "Waiting to apply", value: count("new", "notified"), href: "/jobs?tab=matches",
-          info: "Matches you haven't marked yet. Set a job to Applied or Not interested to move it out." },
-        { label: "Applied", value: count("applied"), href: "/jobs?tab=applied",
-          info: "Jobs you marked Applied, or that auto-send emailed HR about." },
-        { label: "Interviews & offers", value: count("interview", "offer"), href: "/jobs?tab=interview",
-          info: "Jobs you marked Interview or Offer. Keep them updated to track your progress." },
-      ]} />
-
-      <Link href="/jobs" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-4 py-3 text-sm transition hover:border-border-strong">
-        <span className="font-medium">Match accuracy</span>
-        {rated.length ? (
-          <span className="text-muted"><b className="font-semibold text-text tabular-nums">{right} of {rated.length}</b> rated top matches this week were right for you.</span>
-        ) : (
-          <span className="text-muted">Rate your top matches with 👍 or 👎 and the bot learns what you want.</span>
-        )}
-        <span className="ml-auto text-xs text-muted">Rate jobs →</span>
-      </Link>
-
-      <div className="mt-8">
-        <Panel
-          title="Matching jobs per day"
-          info="How many new matches each search day brought, for the last 14 days. The tallest day is labelled."
-          action={<span className="text-xs text-muted">
-            Last 14 days · <Link href="/posts" className="text-text hover:underline">{postsThisWeek} from LinkedIn posts</Link> this week
-          </span>}
-          footer={{ href: "/jobs", label: "View all jobs" }}
-        >
-          <DailyBars title="Matching jobs found per day" data={perDay} />
-        </Panel>
-      </div>
-
-      <div className="mt-8 grid items-start gap-6 lg:grid-cols-3">
-        <Panel title="Application pipeline"
-          info="Your matches as a funnel: how many you applied to, then got interviews and offers for. The % is the share of all matches." footer={{ href: "/jobs?tab=applied", label: "Track applications" }}>
-          <Pipeline
-            stages={[
-              { label: "Matched", value: count("new", "notified", "not_interested") + applied, href: "/jobs?tab=matches" },
-              { label: "Applied", value: applied, href: "/jobs?tab=applied" },
-              { label: "Interview", value: count("interview", "offer"), href: "/jobs?tab=interview" },
-              { label: "Offer", value: count("offer"), href: "/jobs?tab=interview" },
-            ]}
-          />
-        </Panel>
-
-        <Panel className="lg:col-span-2" title="Top matches this week" info={<>Every job gets 0–100 points: up to <b>40</b> for the title matching your job types, <b>40</b> for how many of your skills it mentions and <b>20</b> for experience. Each ⚠ warning takes 8 points off.</>} footer={{ href: "/jobs", label: "View all matches" }} flush>
-          {top.length ? (
-            <JobTable rows={toJobRows(top)} />
-          ) : (
-            <p className="p-10 text-center text-sm text-muted">No matches this week yet.</p>
+      <div className="grid items-start gap-8 xl:grid-cols-[minmax(0,1fr)_288px]">
+        <div className="min-w-0">
+          {setup.show && <SetupChecklist setup={setup} />}
+          <Suggestions tips={setup.tips} />
+          {profile?.paused && (
+            <Notice tone="warn" href="/notifications#alerts">Your searches are paused. Turn them back on under Notifications.</Notice>
           )}
-        </Panel>
-      </div>
 
-      <SourceHealth health={health} />
+          <StatStrip stats={[
+            { label: "New this week", value: newThisWeek, change: newThisWeek - newLastWeek, period: "vs last week", href: "/jobs",
+              info: "Jobs found in the last 7 days that passed your filters and reached your minimum score." },
+            { label: "Waiting to apply", value: count("new", "notified"), href: "/jobs?tab=matches",
+              info: "Matches you haven't marked yet. Set a job to Applied or Not interested to move it out." },
+            { label: "Applied", value: count("applied"), href: "/jobs?tab=applied",
+              info: "Jobs you marked Applied, or that auto-send emailed HR about." },
+            { label: "Interviews & offers", value: count("interview", "offer"), href: "/jobs?tab=interview",
+              info: "Jobs you marked Interview or Offer. Keep them updated to track your progress." },
+          ]} />
+
+          <Panel className="mt-6" title="Top matches this week" flush footer={{ href: "/jobs", label: "View all matches" }}
+            info={<>Every job gets 0–100 points: up to <b>40</b> for the title matching your job types, <b>40</b> for how many of your skills it mentions and <b>20</b> for experience. Each ⚠ warning takes 8 points off.</>}
+            action={<span className="text-xs text-muted">{rated.length ? <><b className="font-semibold text-text tabular-nums">{right} of {rated.length}</b> rated were right for you</> : "Rate them to teach the bot"}</span>}>
+            {top.length ? (
+              <JobTable rows={toJobRows(top)} />
+            ) : (
+              <p className="px-5 py-8 text-sm text-muted">No matches this week yet. New ones appear after the next search, {nextSearch(true)}.</p>
+            )}
+          </Panel>
+
+          <Panel className="mt-6" title="Matching jobs per day"
+            info="How many new matches each search day brought, for the last 14 days. The busiest day is in green and labelled."
+            action={<span className="text-xs text-muted">
+              Last 14 days · <Link href="/posts" className="text-text hover:underline">{postsThisWeek} from LinkedIn posts</Link> this week
+            </span>}>
+            <DailyBars title="Matching jobs found per day" data={perDay} />
+          </Panel>
+
+          <SourceHealth health={health} />
+        </div>
+
+        <DetailRail>
+          <DetailGroup title="Your search" rows={[
+            { label: "Main job", value: main?.search ?? "None yet", href: "/profile", dim: !main },
+            { label: "Job types", value: roles.length, href: "/profile" },
+            { label: "Cities", value: cities.length ? `${cities.slice(0, 3).join(", ")}${cities.length > 3 ? ` +${cities.length - 3}` : ""}${remote ? " · Remote" : ""}` : remote ? "Remote only" : "None yet", href: "/profile" },
+            { label: "Experience", value: `${profile?.experienceYears ?? 0} ${profile?.experienceYears === 1 ? "year" : "years"}`, href: "/profile?tab=skills" },
+            { label: "Minimum score", value: `${profile?.minScore ?? 60}%`, href: "/notifications" },
+            { label: "Next search", value: profile?.paused ? "Paused" : nextSearch(), dim: profile?.paused },
+          ]} />
+          <DetailGroup title="Applications" rows={[
+            { label: "Matched", value: (count("new", "notified", "not_interested") + applied).toLocaleString(), href: "/jobs?tab=matches" },
+            { label: "Applied", value: applied.toLocaleString(), href: "/jobs?tab=applied" },
+            { label: "Interview", value: count("interview", "offer").toLocaleString(), href: "/jobs?tab=interview" },
+            { label: "Offer", value: count("offer").toLocaleString(), href: "/jobs?tab=interview" },
+          ]} />
+          <DetailGroup title="Alerts & email" rows={[
+            { label: "Phone alerts", value: channel ? "On" : "Off", href: "/notifications", dim: !channel },
+            { label: "Mailbox", value: mailbox ? mail!.fromEmail! : "Not connected", href: "/email", dim: !mailbox },
+            { label: "Auto-send", value: mailbox && mail?.autoSend ? `On · ${mail.autoMinScore}%+` : "Off", href: "/email?tab=auto", dim: !(mailbox && mail?.autoSend) },
+          ]} />
+          <DetailGroup title="Keys & usage" note={`Since ${monthName}`} rows={[
+            { label: "Search key", value: searchKey ? `${searchKey.provider === "tavily" ? "Tavily" : "Brave"} ••••${searchKey.last4}` : "None yet", href: "/keys", dim: !searchKey },
+            { label: "Post searches", value: searchKey ? `${used(searchKey.provider).toLocaleString()} of 1,000` : "—", href: "/keys?tab=usage", dim: !searchKey },
+            { label: "LinkedIn posts", value: profile?.postsEnabled && searchKey ? "On" : "Off", href: "/posts?tab=settings", dim: !(profile?.postsEnabled && searchKey) },
+            { label: "AI review", value: aiKey ? `${AI_PROVIDERS.find((p) => p.id === aiKey.provider)?.name} · ${used(aiKey.provider)} requests` : "Off", href: "/keys?tab=ai", dim: !aiKey },
+          ]} />
+        </DetailRail>
+      </div>
     </>
   );
 }

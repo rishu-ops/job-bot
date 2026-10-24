@@ -3,7 +3,8 @@ import type { ReactNode } from "react";
 import { Icon } from "./icons";
 import { InfoTip } from "./info-tip";
 
-/** Section title above a card (Vercel "Usage" / "Projects" style), body and an optional footer link. `flush` drops the body padding (for tables). */
+/** A card with its title inside, Neon style: title row, body and an optional footer link. `flush` drops the body
+ *  padding (for tables), so their rows run to the card's edges under the title row. */
 export function Panel({ title, info, action, footer, children, className = "", flush = false }: {
   title: ReactNode;
   /** explanation behind an ⓘ next to the title */
@@ -15,22 +16,20 @@ export function Panel({ title, info, action, footer, children, className = "", f
   flush?: boolean;
 }) {
   return (
-    <section className={`flex flex-col ${className}`}>
-      <div className="mb-3 flex min-h-6 flex-wrap items-center justify-between gap-2 px-1">
-        <h2 className="flex items-center text-sm font-semibold">{title}{info && <InfoTip side="left">{info}</InfoTip>}</h2>
+    <section className={`card flex flex-col overflow-hidden ${className}`}>
+      <div className={`flex min-h-6 flex-wrap items-center justify-between gap-2 px-5 pt-4 ${flush ? "border-b border-border pb-3" : ""}`}>
+        <h2 className="flex items-center text-[15px] font-semibold">{title}{info && <InfoTip side="left">{info}</InfoTip>}</h2>
         {action}
       </div>
-      <div className="card flex flex-1 flex-col overflow-hidden">
-        <div className={`flex-1 ${flush ? "" : "p-5"}`}>{children}</div>
-        {footer && (
-          <div className="flex justify-end border-t border-border px-4 py-2.5">
-            <Link href={footer.href} className="inline-flex items-center gap-1 text-sm font-medium text-muted transition hover:text-text">
-              {footer.label}
-              <Icon name="arrowRight" className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        )}
-      </div>
+      <div className={`flex-1 ${flush ? "" : "px-5 pb-5 pt-4"}`}>{children}</div>
+      {footer && (
+        <div className="flex justify-end border-t border-border px-5 py-2.5">
+          <Link href={footer.href} className="inline-flex items-center gap-1 text-sm font-medium text-muted transition hover:text-text">
+            {footer.label}
+            <Icon name="arrowRight" className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+      )}
     </section>
   );
 }
@@ -64,7 +63,7 @@ export function StatTile({ label, value, note, delta }: {
 export function Meter({ used, limit, label }: { used: number; limit: number; label: string }) {
   const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
   const [fill, track, text] =
-    pct >= 90 ? ["bg-bad", "bg-bad-soft", "text-bad"] : pct >= 75 ? ["bg-warn", "bg-warn-soft", "text-warn"] : ["bg-accent", "bg-accent-soft", "text-muted"];
+    pct >= 90 ? ["bg-bad", "bg-bad-soft", "text-bad"] : pct >= 75 ? ["bg-warn", "bg-warn-soft", "text-warn"] : ["bg-accent", "bg-surface-2", "text-muted"];
   return (
     <div>
       <div className="mb-1.5 flex items-baseline justify-between text-sm">
@@ -106,7 +105,7 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
         <div className="min-w-0 flex-1">
           <div className="relative h-44">
             <div className="absolute inset-0 flex flex-col justify-between">
-              {ticks.map((t) => <div key={t} className="border-t border-dashed border-border" />)}
+              {ticks.map((t) => <div key={t} className="border-t border-border" />)}
             </div>
             <div className="absolute inset-0 flex items-end gap-1 sm:gap-1.5">
               {data.map((d, i) => {
@@ -115,7 +114,7 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
                 const tip = i < 2 ? "left-0" : i > data.length - 3 ? "right-0" : "left-1/2 -translate-x-1/2";
                 return (
                   <div key={d.day} className="group relative flex h-full flex-1 items-end">
-                    <div className={`w-full rounded-t-[3px] ${isPeak ? "bg-accent" : "bg-[#333] group-hover:bg-[#555]"}`} style={{ height: pct(d.value) }} />
+                    <div className={`w-full ${isPeak ? "bg-accent" : "bg-[#2e5c4b] group-hover:bg-[#3f7d66]"}`} style={{ height: pct(d.value) }} />
                     {isPeak && (
                       <span className="absolute inset-x-0 text-center text-text" style={{ bottom: `calc(${pct(d.value)} + 4px)` }}>{d.value}</span>
                     )}

@@ -15,10 +15,10 @@ export function SetupChecklist({ setup }: { setup: Setup }) {
   if (setup.requiredDone) {
     const left = optional.filter((s) => !s.done);
     return (
-      <section id="setup" className="card mb-8 scroll-mt-24 overflow-hidden">
+      <section id="setup" className="card mb-6 scroll-mt-24 overflow-hidden">
         <div className="flex flex-wrap items-center gap-3 px-5 py-4 sm:px-6">
           <Icon name="checkCircle" className="h-5 w-5 shrink-0 text-good" />
-          <div className="min-w-0 flex-1">
+          <div className="min-w-48 flex-1">
             <h2 className="text-sm font-semibold">Your profile is complete</h2>
             <p className="text-sm text-muted">
               {left.length} optional {left.length === 1 ? "extra" : "extras"} left. Add them when you like.
@@ -35,9 +35,9 @@ export function SetupChecklist({ setup }: { setup: Setup }) {
   }
 
   return (
-    <section id="setup" className="card mb-8 scroll-mt-24 overflow-hidden">
+    <section id="setup" className="card mb-6 scroll-mt-24 overflow-hidden">
       <div className="flex flex-wrap items-center gap-4 border-b border-border px-5 py-4 sm:px-6">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-48 flex-1">
           <h2 className="text-base font-semibold">Complete your profile</h2>
           <p className="mt-0.5 text-sm text-muted">
             {setup.requiredLeft} {setup.requiredLeft === 1 ? "step" : "steps"} left before the bot can find good matches for you.
@@ -110,9 +110,9 @@ function StepRow({ step: s, next = false }: { step: SetupStep; next?: boolean })
 export function Suggestions({ tips }: { tips: Tip[] }) {
   if (!tips.length) return null;
   return (
-    <section className="mb-8" aria-labelledby="tips-title">
+    <section className="mb-6" aria-labelledby="tips-title">
       <h2 id="tips-title" className="mb-2 text-sm font-medium text-muted">Suggestions</h2>
-      <ul className="divide-y divide-border rounded-lg border border-border">
+      <ul className="divide-y divide-border rounded-md border border-border bg-surface">
         {tips.map((t) => (
           <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
             <p className="min-w-0 flex-1 text-sm">

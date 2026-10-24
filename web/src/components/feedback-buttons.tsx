@@ -5,7 +5,7 @@ import { setJobFeedback } from "@/app/(app)/jobs/actions";
 import { FEEDBACK_REASONS } from "@/lib/types";
 import { Icon } from "./icons";
 
-/** 👍 / 👎 on a match. A thumbs down asks why in one tap; the bot learns from both. */
+/** Thumbs up / down on a match. A thumbs down asks why in one tap; the bot learns from both. */
 export function FeedbackButtons({ id, feedback, reason, size = "sm" }: {
   id: number;
   feedback: string | null;
