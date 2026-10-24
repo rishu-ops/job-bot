@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { InputHTMLAttributes, ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 import { InfoTip } from "./info-tip";
 
@@ -88,14 +88,17 @@ export function Switch({ label, description, info, ...input }: {
   info?: ReactNode;
   description?: ReactNode;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  // htmlFor: without it a click on the label goes to its first control, the ⓘ button, not the switch
+  const auto = useId();
+  const id = input.id ?? auto;
   return (
-    <label className="flex cursor-pointer items-start justify-between gap-4">
+    <label htmlFor={id} className="flex cursor-pointer items-start justify-between gap-4">
       <span>
         <span className="flex items-center text-sm font-medium">{label}{info && <InfoTip side="left">{info}</InfoTip>}</span>
         {description && <span className="mt-0.5 block text-sm text-muted">{description}</span>}
       </span>
       <span className="relative mt-0.5 inline-flex shrink-0">
-        <input type="checkbox" role="switch" className="peer sr-only" {...input} />
+        <input type="checkbox" role="switch" className="peer sr-only" {...input} id={id} />
         <span className="h-5 w-9 rounded-full bg-border-strong transition peer-checked:bg-good peer-focus-visible:ring-2 peer-focus-visible:ring-accent/50" />
         <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-4" />
       </span>
