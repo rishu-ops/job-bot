@@ -19,7 +19,7 @@ export function Section({ id, title, info, description, footer, action, children
   children: ReactNode;
 }) {
   return (
-    <section id={id} className="scroll-mt-24 border-t border-border py-8 first:border-t-0 first:pt-1">
+    <section id={id} className="scroll-mt-24 border-t border-border py-8 first-of-type:border-t-0 first-of-type:pt-1">
       <div className="mb-5 flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
           <h2 className="flex items-center text-base font-semibold">{title}{info && <InfoTip side="left">{info}</InfoTip>}</h2>

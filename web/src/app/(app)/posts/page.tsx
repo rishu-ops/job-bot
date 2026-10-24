@@ -154,6 +154,8 @@ async function PostSettings({ userId }: { userId: string }) {
             initial={{ ...profile, postsVars: (profile.postsVars ?? {}) as PostVars }}
             roles={(profile.roles as Role[]).map((r) => r.search)}
             cities={profile.locations}
+            profile={{ roles: profile.roles as Role[], skills: profile.skills, experienceYears: profile.experienceYears,
+              locations: profile.locations, description: profile.description }}
           />
         ) : (
           <div className="card p-10 text-center text-sm text-muted">

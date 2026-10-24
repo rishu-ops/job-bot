@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { InfoTip } from "@/components/info-tip";
+import { KeywordHelp } from "@/components/keyword-prompt";
 import { RoleEditor } from "@/components/role-editor";
 import { SaveBar, Section, StepperInput, UnitInput, useUnsavedChanges } from "@/components/settings";
 import { TagInput } from "@/components/tag-input";
@@ -60,6 +61,7 @@ function ProfileForm({ initial, action, state, pending, tab }: {
           <p className="mt-2"><b>Keywords</b>: a job counts as this type if its title has one of these words, e.g. &ldquo;react&rdquo; makes &ldquo;React Engineer&rdquo; a Frontend Developer job.</p>
         </>}>
         <RoleEditor defaultValue={initial.roles} />
+        <div className="mt-6"><KeywordHelp profile={initial} /></div>
       </Section>
 
       <Section id="location" title="Where do you want to work?"
