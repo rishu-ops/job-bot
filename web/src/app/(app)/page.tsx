@@ -3,7 +3,7 @@ import { DailyBars, Panel, Pipeline } from "@/components/charts";
 import { JobTable } from "@/components/job-table";
 import { PageHeader } from "@/components/page-header";
 import { SourceHealth } from "@/components/source-health";
-import { SetupChecklist } from "@/components/setup-checklist";
+import { SetupChecklist, Suggestions } from "@/components/setup-checklist";
 import { Notice, StatStrip } from "@/components/ui";
 import { db } from "@/lib/db";
 import { daysAgo, jobRowSelect, matchesPerDay, sourceHealth, toJobRows } from "@/lib/data";
@@ -52,6 +52,7 @@ export default async function DashboardPage() {
       />
 
       {setup.show && <SetupChecklist setup={setup} />}
+      <Suggestions tips={setup.tips} />
       {!setup.show && !channel && <Notice href="/notifications">Turn on phone notifications to get new jobs instantly.</Notice>}
       {profile?.paused && (
         <Notice tone="warn" href="/notifications#alerts">Your searches are paused. Turn them back on under Notifications.</Notice>

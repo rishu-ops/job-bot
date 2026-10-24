@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { dismissSetup } from "@/app/(app)/setup/actions";
-import type { getSetup, SetupStep } from "@/lib/setup";
+import { dismissSetup, dismissTip } from "@/app/(app)/setup/actions";
+import type { getSetup, SetupStep, Tip } from "@/lib/setup";
 import { Icon } from "./icons";
 
 type Setup = Awaited<ReturnType<typeof getSetup>>;
@@ -103,5 +103,31 @@ function StepRow({ step: s, next = false }: { step: SetupStep; next?: boolean })
         </>
       )}
     </li>
+  );
+}
+
+/** Suggestions: not setup, just ideas that make matching better. Each can be hidden. */
+export function Suggestions({ tips }: { tips: Tip[] }) {
+  if (!tips.length) return null;
+  return (
+    <section className="mb-8" aria-labelledby="tips-title">
+      <h2 id="tips-title" className="mb-2 text-sm font-medium text-muted">Suggestions</h2>
+      <ul className="divide-y divide-border rounded-lg border border-border">
+        {tips.map((t) => (
+          <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="font-medium">{t.title}</span>
+              <span className="block text-muted sm:inline sm:before:content-['·'] sm:before:mx-2">{t.description}</span>
+            </p>
+            <Link href={t.href} className="btn-ghost h-8 shrink-0 px-3 text-xs">{t.cta}</Link>
+            <form action={dismissTip.bind(null, t.id)}>
+              <button className="rounded-md p-1.5 text-subtle transition hover:bg-surface-2 hover:text-text" aria-label={`Hide: ${t.title}`} title="Hide">
+                <Icon name="close" className="h-3.5 w-3.5" />
+              </button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
