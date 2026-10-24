@@ -1,6 +1,7 @@
 "use client";
 
 import QRCode from "qrcode";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState, useTransition, type ReactNode } from "react";
 import { analyzeResume, saveProfile, type ResumeState } from "@/app/(app)/profile/actions";
@@ -116,12 +117,28 @@ export function Wizard({ firstName }: { firstName: string }) {
 
   return (
     <div>
-      {/* progress */}
-      <div className="mb-6 flex gap-1.5" aria-hidden>
-        {STEPS.map((label, i) => (
-          <div key={label} className={`h-1 flex-1 ${i <= step ? "bg-accent" : "bg-surface-2"}`} />
-        ))}
-      </div>
+      {/* progress: numbered steps, labels from sm up; finished steps can be revisited (until the profile is saved) */}
+      <ol className="mb-6 flex items-center gap-2" aria-label="Setup steps">
+        {STEPS.map((label, i) => {
+          const done = i < step;
+          const canGo = done && step < 5;
+          return (
+            <li key={label} className="flex flex-1 items-center gap-2 last:flex-none">
+              <button type="button" disabled={!canGo} onClick={() => { setError(null); setStep(i); }}
+                aria-current={i === step ? "step" : undefined}
+                className="flex shrink-0 items-center gap-2 disabled:cursor-default">
+                <span className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium tabular-nums transition ${
+                  done ? "bg-accent text-white" : i === step ? "bg-text text-black" : "border border-border-strong text-muted"
+                }`}>
+                  {done ? <Icon name="check" className="h-3.5 w-3.5" strokeWidth={2.5} /> : i + 1}
+                </span>
+                <span className={`hidden text-xs font-medium lg:inline ${i === step ? "text-text" : "text-muted"}`}>{label}</span>
+              </button>
+              {i < STEPS.length - 1 && <span className={`h-px flex-1 ${done ? "bg-accent" : "bg-border-strong"}`} aria-hidden />}
+            </li>
+          );
+        })}
+      </ol>
 
       <div className="card">
         <div className="p-6 sm:p-8">
@@ -354,7 +371,7 @@ function CustomRole({ onAdd }: { onAdd: (search: string) => void }) {
 function AlertsStep({ topic }: { topic: string }) {
   const [qr, setQr] = useState("");
   useEffect(() => {
-    QRCode.toDataURL(`https://ntfy.sh/${topic}`, { margin: 1, width: 200 }).then(setQr);
+    QRCode.toDataURL(`${window.location.origin}/connect/${topic}`, { margin: 1, width: 200 }).then(setQr);
   }, [topic]);
   return (
     <Step title="You're all set. Now connect your phone" hint="New jobs arrive as phone notifications through the free ntfy app.">
@@ -369,16 +386,40 @@ function AlertsStep({ topic }: { topic: string }) {
               <>Tap <b>Subscribe</b>, then send a test.</>,
             ].map((text, i) => (
               <li key={i} className="flex gap-3">
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-accent-soft font-mono text-xs text-accent">{i + 1}</span>
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-medium text-text">{i + 1}</span>
                 <span>{text}</span>
               </li>
             ))}
           </ol>
           <div className="mt-4"><TestButton /></div>
           <p className="hint mt-4">
-            You can do this later under Notifications. The bot searches every 6 hours, and your first jobs arrive after the
+            You can do this later under Notifications. The bot searches 3 times a day (9 AM, 3 PM, 9 PM), and your first jobs arrive after the
             next search.
           </p>
+        </div>
+      </div>
+
+      <div className="mt-8 border-t border-border pt-6">
+        <h2 className="text-sm font-semibold">What&apos;s next (optional)</h2>
+        <p className="mt-1 text-sm text-muted">Do these any time; your dashboard keeps a checklist.</p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {([
+            ["megaphone", "Find LinkedIn hiring posts", "Add a free Tavily key, about 2 minutes.", "/keys"],
+            ["mail", "Email HR from your mailbox", "Connect Gmail and send your resume in one click.", "/email"],
+          ] as const).map(([icon, title, text, href]) => (
+            <Link key={href} href={href}
+              className="group flex gap-3 rounded-lg border border-border bg-bg p-4 transition hover:border-border-strong hover:bg-[#0f0f0f]">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-2 text-muted group-hover:text-text">
+                <Icon name={icon} className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="flex items-center gap-1 text-sm font-medium">
+                  {title}<Icon name="arrowRight" className="h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100" />
+                </span>
+                <span className="mt-0.5 block text-xs text-muted">{text}</span>
+              </span>
+            </Link>
+          ))}
         </div>
       </div>
     </Step>

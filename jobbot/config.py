@@ -61,6 +61,7 @@ class Settings:
     work_modes: list[str] = field(default_factory=lambda: ["onsite", "hybrid", "remote"])
     min_salary_lpa: float | None = None
     posts_phrases: list[str] = field(default_factory=list)  # empty = collectors.DEFAULT_POST_PHRASES
+    posts_vars: dict[str, list[str]] = field(default_factory=dict)  # the user's own {placeholders}
 
 
 # Job-site search settings shared by all users (one search serves everyone)
@@ -100,6 +101,7 @@ def settings_from_profile(p: dict, env: dict[str, str] | None = None) -> Setting
         work_modes=p.get("work_modes") or ["onsite", "hybrid", "remote"],
         min_salary_lpa=p.get("min_salary_lpa"),
         posts_phrases=p.get("posts_phrases") or [],
+        posts_vars={str(k): [str(v) for v in vs] for k, vs in (p.get("posts_vars") or {}).items() if isinstance(vs, list)},
     )
 
 

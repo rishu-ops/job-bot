@@ -4,14 +4,15 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { JOB_TABS } from "@/lib/types";
-import { Icon, Logo, type IconName } from "./icons";
+import type { OwnerLinks } from "@/lib/owner";
+import { BrandIcon, Icon, Logo, type IconName } from "./icons";
 import { SignOutButton } from "./sign-out-button";
 
-type NavItem = { href: string; label: string; icon: IconName; section?: string; children?: { key: string; label: string }[] };
+type NavItem = { href: string; label: string; icon: IconName; section?: string };
 
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: "dashboard", section: "main" },
-  { href: "/jobs", label: "Jobs", icon: "briefcase", children: JOB_TABS.map(({ key, label }) => ({ key, label })) },
+  { href: "/jobs", label: "Jobs", icon: "briefcase" },
   { href: "/posts", label: "LinkedIn posts", icon: "megaphone" },
   { href: "/profile", label: "Job profile", icon: "user", section: "settings" },
   { href: "/notifications", label: "Notifications", icon: "bell" },
@@ -23,7 +24,11 @@ const isActive = (path: string, href: string) => (href === "/" ? path === "/" : 
 const pageLabel = (path: string) => NAV.find((n) => isActive(path, n.href))?.label ?? "Overview";
 
 /** Vercel-style dashboard frame: sidebar (team row, Find box, nav, user menu) and a top bar. On phones the sidebar is a drawer. */
-export function AppShell({ user, children }: { user: { name: string; email: string }; children: ReactNode }) {
+export function AppShell({ user, owner, children }: {
+  user: { name: string; email: string };
+  owner: OwnerLinks;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const close = () => setOpen(false);
   const first = user.name.split(" ")[0] || user.email.split("@")[0];
@@ -53,35 +58,48 @@ export function AppShell({ user, children }: { user: { name: string; email: stri
       </aside>
 
       <div className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-border bg-bg/80 px-4 backdrop-blur md:px-6">
+        <header className="sticky top-0 z-20 grid h-16 grid-cols-[1fr_auto_1fr] items-center gap-3 border-b border-border bg-bg px-5 sm:px-8 lg:px-12 xl:px-16">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setOpen(true)} className="text-muted hover:text-text md:hidden" aria-label="Open menu">
               <Icon name="menu" className="h-5 w-5" />
             </button>
-            <Link href="/jobs" className="hidden items-center gap-1.5 text-sm font-medium hover:text-white sm:inline-flex">
-              All Jobs
-              <Icon name="chevronsUpDown" className="h-3.5 w-3.5 text-muted" />
-            </Link>
           </div>
           <Suspense>
             <PageTitle />
           </Suspense>
           <div className="flex items-center justify-end gap-1">
-            <Link href="/profile" className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium hover:bg-surface-2">
-              <Icon name="plus" className="h-4 w-4" />
-              <span className="hidden sm:inline">Edit search</span>
-            </Link>
-            <Link href="/notifications" aria-label="Notifications" className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium hover:bg-surface-2">
+            <OwnerIcons owner={owner} />
+            <span className="mx-1.5 h-5 w-px bg-border" aria-hidden />
+            <Link href="/notifications" aria-label="Notifications" title="Notifications"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface-2 hover:text-text">
               <Icon name="bell" className="h-4 w-4" />
-              <span className="hidden lg:inline">Alerts</span>
             </Link>
           </div>
         </header>
-        <main className="px-4 py-6 md:px-6 md:py-8">
+        <main className="px-5 py-6 sm:px-8 md:py-10 lg:px-12 xl:px-16">
           <div className="mx-auto max-w-7xl">{children}</div>
         </main>
       </div>
     </div>
+  );
+}
+
+/** The site owner's LinkedIn, GitHub and portfolio as icon links (each only when set). */
+function OwnerIcons({ owner }: { owner: OwnerLinks }) {
+  const links = [
+    { href: owner.linkedin, label: "LinkedIn", icon: <BrandIcon name="linkedin" /> },
+    { href: owner.github, label: "GitHub", icon: <BrandIcon name="github" /> },
+    { href: owner.portfolio, label: "Portfolio", icon: <Icon name="globe" /> },
+  ].filter((l) => l.href);
+  return (
+    <>
+      {links.map((l) => (
+        <a key={l.label} href={l.href} target="_blank" rel="noreferrer" aria-label={`${l.label} (opens in a new tab)`} title={l.label}
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-surface-2 hover:text-text">
+          {l.icon}
+        </a>
+      ))}
+    </>
   );
 }
 
@@ -121,62 +139,25 @@ function FindBox({ onNavigate }: { onNavigate: () => void }) {
 
 function Nav({ onNavigate }: { onNavigate: () => void }) {
   const path = usePathname();
-  const tab = useSearchParams().get("tab") ?? JOB_TABS[0].key;
-  const [collapsed, setCollapsed] = useState<string[]>([]);
 
   return (
     <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-1 text-sm">
       {NAV.map((item, idx) => {
         const active = isActive(path, item.href);
-        const row = `flex h-9 items-center gap-2.5 rounded-md px-3 font-medium transition ${
-          active && !item.children ? "bg-nav-active text-white" : "text-muted hover:bg-surface-2/70 hover:text-text"
-        }`;
-        const divider = item.section && idx > 0 && <div className="my-2 border-t border-border" />;
-        if (!item.children) {
-          return (
-            <div key={item.href}>
-              {divider}
-              <Link href={item.href} onClick={onNavigate} aria-current={active ? "page" : undefined} className={row}>
-                <Icon name={item.icon} />
-                {item.label}
-              </Link>
-            </div>
-          );
-        }
-        const isOpen = !collapsed.includes(item.href);
         return (
           <div key={item.href}>
-            {divider}
-            <button
-              type="button"
-              onClick={() => setCollapsed((c) => (isOpen ? [...c, item.href] : c.filter((h) => h !== item.href)))}
-              aria-expanded={isOpen}
-              className={`${row} w-full ${active ? "text-white" : ""}`}
+            {item.section && idx > 0 && <div className="my-2 border-t border-border" />}
+            <Link
+              href={item.href}
+              onClick={onNavigate}
+              aria-current={active ? "page" : undefined}
+              className={`flex h-9 items-center gap-2.5 rounded-md px-3 font-medium transition ${
+                active ? "bg-nav-active text-white" : "text-muted hover:bg-surface-2/70 hover:text-text"
+              }`}
             >
               <Icon name={item.icon} />
               {item.label}
-              <Icon name="chevronRight" className={`ml-auto h-4 w-4 text-muted transition-transform ${isOpen ? "rotate-90" : ""}`} />
-            </button>
-            {isOpen && (
-              <div className="mb-1 ml-5 mt-0.5 border-l border-border pl-2">
-                {item.children.map((c) => {
-                  const on = active && tab === c.key;
-                  return (
-                    <Link
-                      key={c.key}
-                      href={`${item.href}?tab=${c.key}`}
-                      onClick={onNavigate}
-                      aria-current={on ? "page" : undefined}
-                      className={`flex h-8 items-center rounded-md px-3 text-[13px] transition ${
-                        on ? "bg-nav-active font-medium text-white" : "text-muted hover:bg-surface-2/70 hover:text-text"
-                      }`}
-                    >
-                      {c.label}
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
+            </Link>
           </div>
         );
       })}
@@ -202,7 +183,7 @@ function UserMenu({ user }: { user: { name: string; email: string } }) {
         </div>
       )}
       <div className="flex items-center gap-2.5">
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent to-info text-xs font-semibold text-white" aria-hidden>
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-2 text-xs font-semibold text-text ring-1 ring-border-strong" aria-hidden>
           {(user.name || user.email)[0]?.toUpperCase()}
         </span>
         <p className="min-w-0 flex-1 truncate text-sm font-medium">{user.name || user.email}</p>

@@ -35,12 +35,12 @@ export function Chips({
 
   return (
     <div>
-      <div className="input flex min-h-11 flex-wrap items-center gap-1.5 py-1.5">
+      <div className="input flex min-h-10 flex-wrap items-center gap-1.5 py-1.5">
         {value.map((v) => (
-          <span key={v} className="inline-flex items-center gap-1 rounded-md bg-accent-soft px-2 py-1 text-xs font-medium text-accent">
+          <span key={v} className="inline-flex items-center gap-1 rounded-full border border-border bg-surface-2 py-0.5 pl-2.5 pr-1 text-xs">
             {label(v)}
             <button type="button" aria-label={`Remove ${label(v)}`} onClick={() => onChange(value.filter((x) => x !== v))}
-              className="opacity-70 hover:opacity-100"><Icon name="close" className="h-3 w-3" /></button>
+              className="rounded-full p-0.5 text-muted hover:bg-border-strong hover:text-text"><Icon name="close" className="h-3 w-3" /></button>
           </span>
         ))}
         <input
@@ -56,7 +56,7 @@ export function Chips({
         <div className="mt-2 flex flex-wrap gap-1.5">
           {open.map((s) => (
             <button key={s} type="button" onClick={() => onChange([...value, s])}
-              className="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted hover:border-accent hover:text-accent">
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted transition hover:bg-surface-2 hover:text-text">
               <Icon name="plus" className="h-3 w-3" />{label(s)}
             </button>
           ))}

@@ -6,13 +6,13 @@ import { JOB_STATUSES } from "@/lib/types";
 import { Icon } from "./icons";
 
 const DOT: Record<string, string> = {
-  new: "bg-accent",
-  notified: "bg-info",
+  new: "bg-text",
+  notified: "bg-muted",
   applied: "bg-good",
   interview: "bg-good",
   offer: "bg-good",
-  not_interested: "bg-muted",
-  rejected: "bg-warn",
+  not_interested: "bg-border-strong",
+  rejected: "bg-border-strong",
 };
 
 /** Status shown as a coloured dot + label; the label is a borderless dropdown to change it. */

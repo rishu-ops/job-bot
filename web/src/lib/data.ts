@@ -68,6 +68,11 @@ export const jobRowSelect = {
   notes: true,
   emailedAt: true,
   emailedTo: true,
+  feedback: true,
+  feedbackReason: true,
+  similarity: true,
+  aiScore: true,
+  aiVerdict: true,
   job: {
     select: {
       title: true,

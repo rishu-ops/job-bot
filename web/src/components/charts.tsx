@@ -1,10 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
+import { InfoTip } from "./info-tip";
 
 /** Section title above a card (Vercel "Usage" / "Projects" style), body and an optional footer link. `flush` drops the body padding (for tables). */
-export function Panel({ title, action, footer, children, className = "", flush = false }: {
+export function Panel({ title, info, action, footer, children, className = "", flush = false }: {
   title: ReactNode;
+  /** explanation behind an ⓘ next to the title */
+  info?: ReactNode;
   action?: ReactNode;
   footer?: { href: string; label: string };
   children: ReactNode;
@@ -14,7 +17,7 @@ export function Panel({ title, action, footer, children, className = "", flush =
   return (
     <section className={`flex flex-col ${className}`}>
       <div className="mb-3 flex min-h-6 flex-wrap items-center justify-between gap-2 px-1">
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="flex items-center text-sm font-semibold">{title}{info && <InfoTip side="left">{info}</InfoTip>}</h2>
         {action}
       </div>
       <div className="card flex flex-1 flex-col overflow-hidden">
@@ -112,7 +115,7 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
                 const tip = i < 2 ? "left-0" : i > data.length - 3 ? "right-0" : "left-1/2 -translate-x-1/2";
                 return (
                   <div key={d.day} className="group relative flex h-full flex-1 items-end">
-                    <div className={`w-full rounded-t-[3px] ${isPeak ? "bg-accent" : "bg-accent/30 group-hover:bg-accent/60"}`} style={{ height: pct(d.value) }} />
+                    <div className={`w-full rounded-t-[3px] ${isPeak ? "bg-accent" : "bg-[#333] group-hover:bg-[#555]"}`} style={{ height: pct(d.value) }} />
                     {isPeak && (
                       <span className="absolute inset-x-0 text-center text-text" style={{ bottom: `calc(${pct(d.value)} + 4px)` }}>{d.value}</span>
                     )}
@@ -148,13 +151,13 @@ export function DailyBars({ title, data }: { title: string; data: { day: string;
   );
 }
 
-/** Funnel: each stage as a row of segments, its share of the first stage lit. */
+/** Funnel: each stage with a thin bar at its share of the first stage. */
 export function Pipeline({ stages }: { stages: { label: string; value: number; href: string }[] }) {
   const first = Math.max(1, stages[0]?.value ?? 0);
   return (
     <ol className="space-y-4">
       {stages.map((s, i) => {
-        const lit = Math.max(s.value ? 1 : 0, Math.round((s.value / first) * 16));
+        const lit = s.value > 0;
         return (
           <li key={s.label}>
             <Link href={s.href} className="group block">
@@ -165,10 +168,8 @@ export function Pipeline({ stages }: { stages: { label: string; value: number; h
                   {i > 0 && <span className="ml-1.5 text-xs text-muted">{Math.round((s.value / first) * 100)}%</span>}
                 </span>
               </div>
-              <div className="flex gap-0.5" aria-hidden>
-                {Array.from({ length: 16 }, (_, j) => (
-                  <span key={j} className={`h-1.5 flex-1 rounded-full ${j < lit ? "bg-accent" : "bg-surface-2"}`} />
-                ))}
+              <div className="h-1 overflow-hidden rounded-full bg-surface-2" aria-hidden>
+                <div className={`h-full rounded-full ${i === 0 ? "bg-[#555]" : "bg-text"}`} style={{ width: `${Math.max(lit ? 2 : 0, (s.value / first) * 100)}%` }} />
               </div>
             </Link>
           </li>

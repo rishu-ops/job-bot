@@ -7,7 +7,7 @@ import { Icon } from "./icons";
 
 const SETUP: Record<string, { text: string; link: string; label: string }> = {
   mailbox: { text: "Connect your mailbox to email HR from here.", link: "/email", label: "Set up email" },
-  resume: { text: "Upload your resume so it can be attached.", link: "/profile", label: "Upload resume" },
+  resume: { text: "Upload your resume so it can be attached.", link: "/profile?tab=resume", label: "Upload resume" },
 };
 
 /** "Email HR" in a job's details: the template filled in for this job, editable, sent with the resume attached. */

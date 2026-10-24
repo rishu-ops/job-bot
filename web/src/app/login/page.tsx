@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth, devLoginEnabled, googleConfigured } from "@/lib/auth";
+import { auth, authBypass, devLoginEnabled, googleConfigured } from "@/lib/auth";
 import { Logo } from "@/components/icons";
+import { db } from "@/lib/db";
 import { LoginButtons } from "./login-buttons";
 
 const ERRORS: Record<string, string> = {
@@ -10,14 +11,14 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
+  // AUTH_BYPASS: no login page locally (unless there's no account yet to act as)
+  if (authBypass && (await db.user.count()) > 0) redirect("/");
   if (await auth.api.getSession({ headers: await headers() })) redirect("/");
   const { error } = await searchParams;
   const message = error ? (/forbid|allowed/i.test(String(error)) ? ERRORS.notAllowed : ERRORS.default) : null;
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden">
-      {/* faint grid fading out from the top, like vercel.com */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#ffffff0a_1px,transparent_1px),linear-gradient(to_bottom,#ffffff0a_1px,transparent_1px)] bg-[size:64px_64px] [mask-image:radial-gradient(ellipse_70%_55%_at_50%_0%,#000_40%,transparent_100%)]" />
 
       <header className="relative flex h-16 items-center gap-2.5 px-6">
         <Logo />

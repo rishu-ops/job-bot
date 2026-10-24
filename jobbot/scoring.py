@@ -56,10 +56,28 @@ def _title(job: Job) -> str:
     return title
 
 
+_EXPERIENCE_WORD = re.compile(r"experience|\bexp\b|experienced", re.I)
+_AGE_AFTER = re.compile(r"^\W{0,3}(?:ago|old)\b", re.I)
+
+
 def required_years(text: str) -> int | None:
-    """Smallest 'N years' mentioned, ignoring silly values like company age."""
-    found = [int(m) for m in _YEARS.findall(text or "") if int(m) <= 15]
-    return min(found) if found else None
+    """Years of experience a job asks for. Numbers next to the word "experience" win, and of
+    those the largest ("1 year of React and 5+ years overall" asks for 5). A company's age
+    ("founded 15 years ago", "10 years old") never counts, and 10+ beside a smaller figure is taken
+    as a typo. Without "experience" nearby, the smallest number mentioned, as before."""
+    text = text or ""
+    near, other = [], []
+    for m in _YEARS.finditer(text):
+        n = int(m.group(1))
+        if n > 15 or _AGE_AFTER.match(text[m.end():m.end() + 8]):
+            continue
+        context = text[max(0, m.start() - 50):m.end() + 60]
+        (near if _EXPERIENCE_WORD.search(context) else other).append(n)
+    if near:
+        # "13 years" beside "2-5 yrs" in one post is almost always a typo for "1-3": drop such outliers
+        usual = [n for n in near if n < 10]
+        return max(usual or near)
+    return min(other) if other else None
 
 
 def best_role(job: Job, s: Settings) -> tuple[Role | None, float]:

@@ -13,13 +13,13 @@
   --border-strong: #333333;
   --text: #ededed;
   --muted: #a1a1a1;
-  --subtle: #707070;
+  --subtle: #8f8f8f;
   --accent: #3291ff;
   --accent-fg: #ffffff;
   --accent-soft: #0b1d36;
   --nav-active: #1f1f1f;
-  --info: #bf7af0;
-  --info-soft: #2a1440;
+  --info: #2fb8a6;
+  --info-soft: #0b2623;
   --good: #3ecf6e;
   --good-soft: #0d2a17;
   --warn: #f5a524;
@@ -52,6 +52,16 @@
   --color-bad-soft: var(--bad-soft);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  /* save bar: slides up when there are changes, fades out a moment after saving */
+  --animate-slide-up: slide-up 0.18s ease-out;
+  --animate-fade-out: fade-out 0.3s ease-in 2.2s forwards;
+  @keyframes slide-up {
+    from { opacity: 0; transform: translateY(8px); }
+  }
+  @keyframes fade-out {
+    to { opacity: 0; visibility: hidden; }
+  }
 }
 
 body {
@@ -97,4 +107,19 @@ body {
 /* Keyboard hint, e.g. the "F" next to Find */
 @utility kbd {
   @apply inline-flex h-5 min-w-5 items-center justify-center rounded border border-border-strong bg-surface-2 px-1 font-sans text-[11px] text-muted;
+}
+
+/* Dropdowns: our own chevron instead of the browser's arrow, dark option list */
+select.input {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1a1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 14px;
+  cursor: pointer;
+}
+select option {
+  background: var(--surface);
+  color: var(--text);
 }

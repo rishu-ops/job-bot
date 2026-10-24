@@ -47,3 +47,13 @@ export const EMAIL_PLACEHOLDERS = [
   ["{skills}", "up to 5 of your skills, the ones the job asks for first"],
   ["{experience}", "your experience, e.g. “2 years”"],
 ] as const;
+
+/** Why a match was wrong. The worker learns from these (jobbot/learn.py): "company" skips that company from then on. */
+export const FEEDBACK_REASONS = [
+  { value: "wrong_role", label: "Wrong kind of job" },
+  { value: "too_senior", label: "Too senior" },
+  { value: "location", label: "Wrong location" },
+  { value: "company", label: "Not this company" },
+  { value: "salary", label: "Pay too low" },
+  { value: "other", label: "Something else" },
+] as const;

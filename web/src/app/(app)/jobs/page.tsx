@@ -7,6 +7,11 @@ import { db } from "@/lib/db";
 import { jobRowSelect, toJobRows } from "@/lib/data";
 import { requireUser } from "@/lib/session";
 import { JOB_TABS } from "@/lib/types";
+import type { IconName } from "@/components/icons";
+
+const TAB_ICONS: Record<string, IconName> = {
+  matches: "sparkle", applied: "send", interview: "trophy", not_interested: "close", rejected: "filter",
+};
 
 const PAGE_SIZE = 30;
 
@@ -50,10 +55,16 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
     <>
       <PageHeader
         title="Jobs"
+        info={<>
+          <p><b>Matches</b>: jobs that passed your filters and reached your minimum score.</p>
+          <p className="mt-2"><b>Filtered out</b>: jobs that failed a filter (city, work mode, salary, a hidden word, too much experience) or scored too low. Check here if you think something was missed.</p>
+          <p className="mt-2">Set a job&apos;s status to move it between tabs.</p>
+        </>}
         description="Everything the bot found for you. Click a row for details; set a status to track applications."
         tabs={JOB_TABS.map((t) => ({
           href: `/jobs?tab=${t.key}`,
           label: t.label,
+          icon: TAB_ICONS[t.key],
           count: countFor(t.statuses),
           active: t.key === tab.key,
         }))}

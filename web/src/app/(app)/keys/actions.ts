@@ -1,5 +1,6 @@
 "use server";
 
+import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { encrypt } from "@/lib/crypto";
 import { db } from "@/lib/db";
@@ -62,4 +63,93 @@ export async function deleteKey(form: FormData) {
   const user = await requireUser();
   await db.apiKey.deleteMany({ where: { userId: user.id, provider: String(form.get("provider")) } });
   revalidatePath("/keys");
+}
+
+// ------------------------------------------------------------ optional AI review keys (jobbot/ai.py uses them)
+
+type AiProvider = "groq" | "gemini" | "openrouter" | "openai" | "anthropic";
+const AI_PROVIDERS = new Set<AiProvider>(["groq", "gemini", "openrouter", "openai", "anthropic"]);
+
+/** Most-preferred first: models good at reading a job post that are free (or cheap) on that provider. */
+const PREFER: Record<AiProvider, RegExp[]> = {
+  groq: [/^openai\/gpt-oss-120b$/, /^openai\/gpt-oss-20b$/, /^llama-3\.3-70b/, /^qwen\/qwen3/, /^llama/],
+  gemini: [/^gemini-flash-latest$/, /^gemini-[\d.]+-flash$/, /^gemini-[\d.]+-flash(?!.*(image|tts|live|audio))/],
+  // free models come and go: general chat models from established makers, never safety / code / tiny ones
+  openrouter: [/gpt-oss-120b:free$/, /^nvidia\/nemotron-[\d.]+-super-\d+b.*:free$/, /^google\/gemma-\d+-31b-it:free$/,
+    /^google\/gemma-.*-it:free$/, /^(meta-llama|mistralai|qwen|deepseek|openai)\/.*:free$/,
+    /^nvidia\/nemotron-(?!.*(safety|nano|lightning)).*:free$/],
+  openai: [/^gpt-5-mini$/, /^gpt-5\.\d+-mini$/, /^gpt-4\.1-mini$/, /^gpt-4o-mini$/, /^gpt-.*mini$/],
+  anthropic: [/^claude-haiku-5-5$/, /^claude-haiku-/, /^claude-sonnet-5-5$/],
+};
+
+function pick(provider: AiProvider, ids: string[]): string | null {
+  for (const re of PREFER[provider]) {
+    const hit = ids.filter((id) => re.test(id)).sort().reverse()[0];
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** The models this key can reach, by the provider's free "list models" call (no tokens used). */
+async function availableModels(provider: AiProvider, key: string): Promise<string[]> {
+  const signal = AbortSignal.timeout(20_000);
+  const get = async (url: string, headers: Record<string, string>) => {
+    const res = await fetch(url, { headers, signal });
+    if ([400, 401, 403].includes(res.status)) throw new Error("rejected");
+    if (!res.ok) throw new Error(`status ${res.status}`);
+    return res.json();
+  };
+  switch (provider) {
+    case "groq":
+      return (await get("https://api.groq.com/openai/v1/models", { Authorization: `Bearer ${key}` })).data.map((m: { id: string }) => m.id);
+    case "openai":
+      return (await get("https://api.openai.com/v1/models", { Authorization: `Bearer ${key}` })).data.map((m: { id: string }) => m.id);
+    case "gemini":
+      return (await get("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { "x-goog-api-key": key }))
+        .models.map((m: { name: string }) => m.name.replace(/^models\//, ""));
+    case "openrouter": {
+      await get("https://openrouter.ai/api/v1/key", { Authorization: `Bearer ${key}` }); // checks the key itself
+      return (await get("https://openrouter.ai/api/v1/models", {})).data.map((m: { id: string }) => m.id);
+    }
+    case "anthropic": {
+      const client = new Anthropic({ apiKey: key, timeout: 20_000, maxRetries: 0 });
+      const ids: string[] = [];
+      try {
+        for await (const m of client.models.list()) ids.push(m.id);
+      } catch (e) {
+        if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) throw new Error("rejected");
+        throw e;
+      }
+      return ids;
+    }
+  }
+}
+
+export type AiKeyState = { ok?: boolean; error?: string; model?: string };
+
+export async function saveAiKey(_prev: AiKeyState, form: FormData): Promise<AiKeyState> {
+  const user = await requireUser();
+  const provider = form.get("provider") as AiProvider;
+  if (!AI_PROVIDERS.has(provider)) return { error: "Unknown provider." };
+  const key = String(form.get("key") ?? "").trim();
+  if (key.length < 10 || key.length > 300) return { error: "That doesn't look like an API key." };
+
+  let model: string | null;
+  try {
+    model = pick(provider, await availableModels(provider, key));
+  } catch (e) {
+    return { error: e instanceof Error && e.message === "rejected"
+      ? "The provider rejected this key. Check you copied it fully."
+      : "Couldn't reach the provider. Try again in a minute." };
+  }
+  if (!model) return { error: "This key works, but none of its models suit job matching. Try another provider." };
+
+  const data = { encrypted: encrypt(key), last4: key.slice(-4), model, createdAt: new Date() };
+  await db.apiKey.upsert({
+    where: { userId_provider: { userId: user.id, provider } },
+    create: { userId: user.id, provider, ...data },
+    update: data,
+  });
+  revalidatePath("/keys");
+  return { ok: true, model };
 }

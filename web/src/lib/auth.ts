@@ -52,5 +52,11 @@ export const auth = betterAuth({
   plugins: [nextCookies()],
 });
 
+/**
+ * Local development only: skip sign-in and act as AUTH_BYPASS_EMAIL (or the oldest account).
+ * Never on in a production build, so Vercel always requires a real login.
+ */
+export const authBypass = process.env.AUTH_BYPASS === "true" && process.env.NODE_ENV !== "production";
+
 export const googleConfigured = !!process.env.GOOGLE_CLIENT_ID && !!process.env.GOOGLE_CLIENT_SECRET;
 export const devLoginEnabled = devLogin;

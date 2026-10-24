@@ -241,17 +241,27 @@ def _post_date(url: str) -> date | None:
 
 
 def post_queries(s: Settings) -> list[str]:
-    """Every search the user's phrases make: {role} -> each job type, {city} -> each posts area
-    (or each of their cities). Same rules as postQueries() in web/src/lib/posts.ts."""
-    roles = [re.sub(r"\s+freshers?\b", "", r.search, flags=re.I).strip() for r in s.roles]
-    cities = s.posts_areas or [c for c in s.locations if c.lower() != "remote"]
+    """Every search the user's phrases make: each {placeholder} in a phrase is replaced by each of its
+    words, in every combination. {role} -> each job type, {city} -> each posts area (or each of their
+    cities), others -> the user's own placeholders (posts_vars). A phrase with a placeholder that has
+    no words makes no searches. Same rules as postQueries() in web/src/lib/posts.ts."""
+    values = {
+        **s.posts_vars,
+        "role": [r for r in (re.sub(r"\s+freshers?\b", "", r.search, flags=re.I).strip() for r in s.roles) if r],
+        "city": s.posts_areas or [c for c in s.locations if c.lower() != "remote"],
+    }
     queries: dict[str, str] = {}
     for phrase in s.posts_phrases or DEFAULT_POST_PHRASES:
-        for role in roles if "{role}" in phrase else [""]:
-            for city in cities if "{city}" in phrase else [""]:
-                q = " ".join(phrase.replace("{role}", role).replace("{city}", city).split())
-                if q:
-                    queries.setdefault(q.lower(), q)
+        names = list(dict.fromkeys(re.findall(r"\{([a-z0-9_]+)\}", phrase)))
+        if any(not values.get(n) for n in names):
+            continue
+        filled = [phrase]
+        for name in names:
+            filled = [f.replace("{" + name + "}", v) for f in filled for v in values[name]]
+        for f in filled:
+            q = " ".join(f.split())
+            if q:
+                queries.setdefault(q.lower(), q)
     return list(queries.values())
 
 

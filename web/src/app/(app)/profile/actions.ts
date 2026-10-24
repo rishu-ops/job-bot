@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { RESUME_MIME } from "@/lib/mail";
+import { BUILTIN_VARS, MAX_VARS, VAR_NAME } from "@/lib/posts";
 import { resumeText, suggestFromResume, type ResumeSuggestions } from "@/lib/resume";
 import { requireUser } from "@/lib/session";
 
@@ -32,20 +33,34 @@ const ProfileInput = z.object({
   locations: list.pipe(z.array(z.string()).min(1, "Add at least one city")),
   skills: list,
   excludeWords: list,
-  postsAreas: list,
+  postsAreas: list.optional(),
   postsPhrases: z
     .string()
     .transform((s) => JSON.parse(s || "[]"))
     .pipe(z.array(z.string().trim().min(3, "Search phrases need at least 3 letters").max(100)).max(20))
+    .optional(),
+  // the user's own phrase placeholders: { "level": ["junior", "fresher"] }
+  postsVars: z
+    .string()
+    .transform((s) => JSON.parse(s || "{}"))
+    .pipe(
+      z
+        .record(
+          z.string().regex(VAR_NAME, "Placeholder names use a–z, 0–9 and _ (2–20 characters)")
+            .refine((n) => !BUILTIN_VARS.includes(n), "{role} and {city} are built in"),
+          z.array(z.string().trim().min(1).max(60)).max(20),
+        )
+        .refine((v) => Object.keys(v).length <= MAX_VARS, `At most ${MAX_VARS} placeholders`),
+    )
     .optional(),
   workModes: list
     .pipe(z.array(z.enum(["onsite", "hybrid", "remote"])).min(1, "Pick at least one work mode"))
     .optional(),
   experienceYears: z.coerce.number().min(0).max(40),
   maxRequiredYears: z.coerce.number().min(0).max(40),
-  minScore: z.coerce.number().int().min(0).max(100),
-  maxJobsPerAlert: z.coerce.number().int().min(1).max(30),
-  postsEveryHours: z.coerce.number().int().min(6).max(168),
+  minScore: z.coerce.number().int().min(0).max(100).optional(),
+  maxJobsPerAlert: z.coerce.number().int().min(1).max(30).optional(),
+  postsEveryHours: z.coerce.number().int().min(6).max(168).optional(),
   minSalaryLpa: z
     .string()
     .optional()
@@ -59,6 +74,50 @@ const ProfileInput = z.object({
 });
 
 export type SaveState = { ok?: boolean; error?: string };
+
+const AlertsInput = z.object({
+  minScore: z.coerce.number().int().min(0).max(100),
+  maxJobsPerAlert: z.coerce.number().int().min(1).max(30),
+  paused: z.literal("on").optional(),
+});
+
+/** Alert settings (Notifications page). */
+export async function saveAlerts(_prev: SaveState, form: FormData): Promise<SaveState> {
+  const user = await requireUser();
+  const parsed = AlertsInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues.map((i) => i.message).join(" · ") };
+  const { paused, ...rest } = parsed.data;
+  const { count } = await db.profile.updateMany({ where: { userId: user.id }, data: { ...rest, paused: !!paused } });
+  if (!count) return { error: "Set up your job profile first." };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+const PostSettingsInput = ProfileInput.pick({ postsAreas: true, postsPhrases: true, postsVars: true }).extend({
+  postsEveryHours: z.coerce.number().int().min(6).max(168),
+  postsEnabled: z.literal("on").optional(),
+});
+
+/** LinkedIn post search settings (LinkedIn posts page). */
+export async function savePostSettings(_prev: SaveState, form: FormData): Promise<SaveState> {
+  const user = await requireUser();
+  const parsed = PostSettingsInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { error: parsed.error.issues.map((i) => i.message).join(" · ") };
+  const p = parsed.data;
+  const { count } = await db.profile.updateMany({
+    where: { userId: user.id },
+    data: {
+      postsEnabled: !!p.postsEnabled,
+      postsEveryHours: p.postsEveryHours,
+      ...(p.postsAreas && { postsAreas: p.postsAreas }),
+      ...(p.postsPhrases && { postsPhrases: [...new Set(p.postsPhrases)] }),
+      ...(p.postsVars && { postsVars: p.postsVars }),
+    },
+  });
+  if (!count) return { error: "Set up your job profile first." };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
 
 export async function saveProfile(_prev: SaveState, form: FormData): Promise<SaveState> {
   const user = await requireUser();
@@ -88,22 +147,24 @@ export async function saveProfile(_prev: SaveState, form: FormData): Promise<Sav
     locations,
     skills: p.skills.map((s) => s.toLowerCase()),
     excludeWords: p.excludeWords.map((s) => s.toLowerCase()),
-    postsAreas: p.postsAreas,
-    ...(p.postsPhrases && { postsPhrases: [...new Set(p.postsPhrases)] }),
     experienceYears: p.experienceYears,
     maxRequiredYears: p.maxRequiredYears,
-    minScore: p.minScore,
-    maxJobsPerAlert: p.maxJobsPerAlert,
-    postsEveryHours: p.postsEveryHours,
-    postsEnabled: !!p.postsEnabled,
-    paused: !!p.paused,
     minSalaryLpa: p.minSalaryLpa,
-    // fields only some forms send: leave them alone when absent
+    // fields only some forms send (the wizard sends alert and LinkedIn settings too; the profile page
+    // doesn't, they have their own forms): leave them alone when absent
+    ...(p.postsAreas && { postsAreas: p.postsAreas }),
+    ...(p.postsPhrases && { postsPhrases: [...new Set(p.postsPhrases)] }),
+    ...(p.postsVars && { postsVars: p.postsVars }),
+    ...(p.minScore !== undefined && { minScore: p.minScore }),
+    ...(p.maxJobsPerAlert !== undefined && { maxJobsPerAlert: p.maxJobsPerAlert }),
+    ...(p.postsEveryHours !== undefined && { postsEveryHours: p.postsEveryHours }),
+    ...(p.postsEnabled && { postsEnabled: true }),
+    ...(p.paused && { paused: true }),
     ...(p.workModes && { workModes: p.workModes }),
     ...(p.description !== undefined && { description: p.description.trim() || null }),
     ...(p.resumeText !== undefined && { resumeText: p.resumeText || null, resumeFileName: p.resumeFileName || null }),
   };
-  await db.profile.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
+  await db.profile.upsert({ where: { userId: user.id }, create: { userId: user.id, postsAreas: [], ...data }, update: data });
   revalidatePath("/", "layout");
   return { ok: true };
 }

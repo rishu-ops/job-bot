@@ -3,7 +3,7 @@
 import json
 import logging
 import os
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import psycopg
 from psycopg.rows import dict_row
@@ -71,6 +71,16 @@ class PG:
                 u["search_key"] = decrypt(key[0]["encrypted"]) if key else None
             except Exception as e:  # wrong ENCRYPTION_KEY etc. — skip posts, keep the rest working
                 log.error("can't decrypt %s key for %s: %s", u["search_provider"], u["email"], e)
+            # Optional AI key for reviewing matches (jobbot/ai.py): the one saved last
+            ai = self.q("""SELECT provider, encrypted, model FROM api_keys WHERE user_id = %s AND model IS NOT NULL
+                           AND provider IN ('groq', 'gemini', 'openrouter', 'openai', 'anthropic')
+                           ORDER BY created_at DESC LIMIT 1""", u["id"])
+            u["ai"] = None
+            if ai:
+                try:
+                    u["ai"] = {"provider": ai[0]["provider"], "model": ai[0]["model"], "key": decrypt(ai[0]["encrypted"])}
+                except Exception as e:
+                    log.error("can't decrypt %s key for %s: %s", ai[0]["provider"], u["email"], e)
         return users
 
     def company_boards(self) -> dict[str, dict[str, str]]:
@@ -87,6 +97,11 @@ class PG:
         today = _now().date()
         rows = self.q("SELECT COALESCE(SUM(requests), 0) AS n FROM api_usage WHERE user_id = %s AND provider = %s "
                       "AND day >= %s", user_id, provider, today.replace(day=1))
+        return int(rows[0]["n"])
+
+    def api_usage_today(self, user_id: str, provider: str) -> int:
+        rows = self.q("SELECT COALESCE(SUM(requests), 0) AS n FROM api_usage WHERE user_id = %s AND provider = %s "
+                      "AND day = %s", user_id, provider, _now().date())
         return int(rows[0]["n"])
 
     def add_api_usage(self, user_id: str, provider: str, requests: int, remaining: str | None, limit: str | None):
@@ -202,13 +217,37 @@ class PG:
     def known_job_ids(self, user_id: str) -> set[int]:
         return {r["job_id"] for r in self.q("SELECT job_id FROM user_jobs WHERE user_id = %s", user_id)}
 
-    def add_user_jobs(self, user_id: str, rows: list[tuple[int, int, str, list[str], str]]) -> None:
-        """(job id, score, reason, flags, status) for each newly scored job."""
+    def add_user_jobs(self, user_id: str, rows: list[tuple[int, int, str, list[str], str, float | None]]) -> None:
+        """(job id, score, reason, flags, status, resume similarity) for each newly scored job."""
         with self.conn.cursor() as cur:
             cur.executemany("""
-                INSERT INTO user_jobs (user_id, job_id, score, reason, flags, status)
-                VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (user_id, job_id) DO NOTHING""",
-                [(user_id, job_id, score, reason[:300], flags, status) for job_id, score, reason, flags, status in rows])
+                INSERT INTO user_jobs (user_id, job_id, score, reason, flags, status, similarity)
+                VALUES (%s, %s, %s, %s, %s, %s, %s) ON CONFLICT (user_id, job_id) DO NOTHING""",
+                [(user_id, job_id, score, reason[:300], flags, status, sim)
+                 for job_id, score, reason, flags, status, sim in rows])
+
+    def to_review(self, user_id: str, limit: int) -> list[dict]:
+        """Best new matches from the last 2 days the AI hasn't reviewed yet."""
+        return self.q("""
+            SELECT uj.id, uj.score, j.title, j.company, j.location, j.description
+            FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
+            WHERE uj.user_id = %s AND uj.status = 'new' AND uj.ai_score IS NULL AND uj.created_at >= %s
+            ORDER BY uj.score DESC LIMIT %s""", user_id, _now() - timedelta(days=2), limit)
+
+    def save_reviews(self, rows: list[tuple[int, int, dict, int, str]]) -> None:
+        """(user job id, AI fit, verdict, new score, new status) for each reviewed job."""
+        with self.conn.cursor() as cur:
+            cur.executemany(
+                "UPDATE user_jobs SET ai_score = %s, ai_verdict = %s, score = %s, status = %s, updated_at = %s "
+                "WHERE id = %s AND status = 'new'",
+                [(fit, json.dumps(verdict), score, status, _now(), uj_id) for uj_id, fit, verdict, score, status in rows])
+
+    def feedback(self, user_id: str) -> list[dict]:
+        """The user's thumbs up / down, with what each job was (for learn.py)."""
+        return self.q("""
+            SELECT uj.feedback, uj.feedback_reason, j.company_key, j.title, j.company, j.description
+            FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
+            WHERE uj.user_id = %s AND uj.feedback IS NOT NULL""", user_id)
 
     def pending(self, user_id: str, min_score: int, limit: int) -> list[dict]:
         rows = self.q("""
@@ -269,6 +308,21 @@ class PG:
     def mark_notified(self, user_job_ids: list[int]) -> None:
         self.q("UPDATE user_jobs SET status = 'notified', notified_at = %s, updated_at = %s "
                "WHERE id = ANY(%s) AND status = 'new'", _now(), _now(), user_job_ids)
+
+    # ------------------------------------------------------------ clean-up
+
+    def purge_old_jobs(self, days: int = 30) -> int:
+        """Delete jobs posted (or first seen) more than `days` ago: by then the application has closed.
+        Their links and matches go with them. Kept: jobs any user applied to, interviewed for, got an
+        offer for, emailed HR about or rated (their history, and what learn.py learns from)."""
+        return self.q(f"""
+            WITH gone AS (
+              DELETE FROM jobs j
+              WHERE COALESCE(j.date_posted, j.first_seen_at::date) < CURRENT_DATE - %s
+                AND NOT EXISTS (SELECT 1 FROM user_jobs uj WHERE uj.job_id = j.id
+                  AND (uj.status IN ('applied', 'interview', 'offer') OR uj.emailed_at IS NOT NULL OR uj.feedback IS NOT NULL))
+              RETURNING 1)
+            SELECT count(*)::int AS n FROM gone""", days)[0]["n"]
 
     # ------------------------------------------------------------ runs
 

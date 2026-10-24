@@ -12,7 +12,7 @@ export function CopyButton({ text }: { text: string }) {
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
       }}
-      className="text-xs text-accent hover:underline"
+      className="text-xs font-medium text-muted transition hover:text-text"
     >
       {copied ? "Copied" : "Copy"}
     </button>

@@ -5,6 +5,9 @@ import { db } from "@/lib/db";
 import { jobRowSelect, toJobRows } from "@/lib/data";
 import { newestFirst, postedAt } from "@/lib/posts";
 import { requireUser } from "@/lib/session";
+import type { PostVars } from "@/lib/posts";
+import type { Role } from "@/lib/types";
+import { PostSettingsForm } from "./settings-form";
 import { PostList } from "./post-list";
 
 const PAGE_SIZE = 20;
@@ -19,6 +22,7 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
   const user = await requireUser();
   const sp = await searchParams;
   const filtered = sp.tab === "filtered";
+  if (sp.tab === "settings") return <PostSettings userId={user.id} />;
   const win = WINDOWS.find((w) => w.key === sp.when) ?? WINDOWS[0];
   const page = Math.max(1, Number(sp.page) || 1);
 
@@ -70,11 +74,9 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
     <>
       <PageHeader
         title="LinkedIn posts"
+        info="People and companies post “we're hiring” on LinkedIn instead of on job sites. The bot finds these posts with your search key and scores them like jobs. Contact the poster directly by email or phone when the post gives one."
         description="“We're hiring” posts from LinkedIn that match your profile, newest first. Contact the poster directly."
-        tabs={[
-          { href: href({ tab: "", page: 1 }), label: "Matches", count: matchCount, active: !filtered },
-          { href: href({ tab: "filtered", page: 1 }), label: "Filtered out", count: filteredCount, active: filtered },
-        ]}
+        tabs={tabs({ matches: matchCount, filtered: filteredCount, active: filtered ? "filtered" : "matches" })}
       />
 
       {(!profile?.postsEnabled || !key) && (
@@ -82,7 +84,7 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
           {!key ? (
             <>Add a free Tavily key under <Link href="/keys" className="underline">API keys</Link> to search LinkedIn posts.</>
           ) : (
-            <>LinkedIn posts are turned off. Turn them on in your <Link href="/profile" className="underline">job profile</Link>.</>
+            <>LinkedIn posts are turned off. Turn them on under <Link href="/posts?tab=settings" className="underline">Search settings</Link>.</>
           )}
         </p>
       )}
@@ -129,6 +131,36 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
           </div>
         </div>
       )}
+    </>
+  );
+}
+
+const tabs = ({ matches, filtered, active }: { matches?: number; filtered?: number; active: string }) => [
+  { href: "/posts", label: "Matches", icon: "megaphone" as const, count: matches, active: active === "matches" },
+  { href: "/posts?tab=filtered", label: "Filtered out", icon: "filter" as const, count: filtered, active: active === "filtered" },
+  { href: "/posts?tab=settings", label: "Search settings", icon: "sliders" as const, active: active === "settings" },
+];
+
+/** The "Search settings" tab: whether and how to search LinkedIn posts. */
+async function PostSettings({ userId }: { userId: string }) {
+  const profile = await db.profile.findUnique({ where: { userId } });
+  return (
+    <>
+      <PageHeader title="LinkedIn posts" description="Whether to search for “we're hiring” posts, and what to search for."
+        tabs={tabs({ active: "settings" })} />
+      <div className="max-w-5xl">
+        {profile ? (
+          <PostSettingsForm
+            initial={{ ...profile, postsVars: (profile.postsVars ?? {}) as PostVars }}
+            roles={(profile.roles as Role[]).map((r) => r.search)}
+            cities={profile.locations}
+          />
+        ) : (
+          <div className="card p-10 text-center text-sm text-muted">
+            Set up your <Link href="/profile" className="text-text underline">job profile</Link> first.
+          </div>
+        )}
+      </div>
     </>
   );
 }

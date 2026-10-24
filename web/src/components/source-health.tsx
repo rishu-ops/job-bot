@@ -8,8 +8,9 @@ export function SourceHealth({ health }: { health: Health }) {
   const { lastRun, sources } = health;
   return (
     <Panel
-      className="mt-4"
+      className="mt-8"
       title="Job sites"
+      info="Each site is checked in every search. Sometimes blocked: the site refused some searches, so a few jobs may be missed. Blocked: no jobs came from it lately."
       flush={sources.length > 0}
       action={
         <span className="text-xs text-muted">
@@ -23,7 +24,7 @@ export function SourceHealth({ health }: { health: Health }) {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border bg-[#0d0d0d] text-left text-xs text-muted">
+              <tr className="border-b border-border text-left text-xs text-muted">
                 <th className="py-2.5 pl-4 pr-2 font-normal">Site</th>
                 <th className="px-2 py-2.5 font-normal">Status</th>
                 <th className="py-2.5 pl-2 pr-4 text-right font-normal">Jobs<span className="hidden sm:inline"> (recent runs)</span></th>
@@ -48,7 +49,7 @@ export function SourceHealth({ health }: { health: Health }) {
                       </span>
                       {s.lastError && <p className="mt-1 max-w-48 truncate text-xs text-muted sm:max-w-md" title={s.lastError}>{s.lastError}</p>}
                     </td>
-                    <td className="py-2.5 pl-2 pr-4 text-right font-mono text-[13px] tabular-nums">{s.jobs}</td>
+                    <td className="py-2.5 pl-2 pr-4 text-right text-[13px] tabular-nums">{s.jobs}</td>
                   </tr>
                 );
               })}

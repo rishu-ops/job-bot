@@ -1,6 +1,7 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { InputHTMLAttributes, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
+import { InfoTip } from "./info-tip";
 
 /** Shared building blocks: every page composes these instead of hand-rolled boxes. */
 
@@ -8,97 +9,96 @@ export function Card({ className = "", children }: { className?: string; childre
   return <section className={`card ${className}`}>{children}</section>;
 }
 
-/** Change vs the previous period as plain text: green +n, red −n. */
-function Delta({ change }: { change: number }) {
-  if (!change) return <span>±0</span>;
+/** Change vs the previous period, in words: green when up, grey when there is none to compare. */
+function Delta({ change, period }: { change: number; period: string }) {
+  if (!change) return <span className="text-muted">No change {period}</span>;
   const up = change > 0;
-  return <span className={up ? "text-good" : "text-bad"}>{up ? "+" : "−"}{Math.abs(change)}</span>;
+  return <span><span className={up ? "text-good" : "text-bad"}>{up ? "+" : "−"}{Math.abs(change)}</span> <span className="text-muted">{period}</span></span>;
 }
 
-/** KPI card: icon + label, a big number, an optional change and hint. With `href` the whole card is a link. */
-export function StatCard({ icon, label, value, change, hint, href }: {
-  icon: IconName;
-  label: string;
-  value: number | string;
-  change?: number;
-  hint?: string;
-  href?: string;
-}) {
-  const body = (
-    <>
-      <p className="flex items-start gap-2 text-sm font-medium leading-tight text-muted">
-        <Icon name={icon} className="mt-px h-4 w-4 shrink-0" />
-        {label}
-        {href && <Icon name="arrowUpRight" className="ml-auto h-4 w-4 shrink-0 opacity-0 transition group-hover:opacity-100" />}
-      </p>
-      <p className="mt-auto pt-5 text-3xl font-semibold tabular-nums tracking-tight sm:text-[2.5rem] sm:leading-none">
-        {typeof value === "number" ? value.toLocaleString() : value}
-      </p>
-      {(change !== undefined || hint) && (
-        <p className="mt-2 text-xs text-muted">
-          {change !== undefined && <Delta change={change} />} {hint}
-        </p>
-      )}
-    </>
-  );
-  const cls = "card flex flex-col p-5";
-  return href ? (
-    <Link href={href} className={`${cls} group transition hover:border-border-strong hover:bg-[#0f0f0f]`}>{body}</Link>
-  ) : (
-    <section className={cls}>{body}</section>
+export type Stat = { label: string; value: number; href?: string; change?: number; period?: string; info?: ReactNode };
+
+/** Headline numbers in one container split by dividers: label above, the number below, an optional change. */
+export function StatStrip({ stats }: { stats: Stat[] }) {
+  return (
+    <section className="card grid grid-cols-2 overflow-hidden lg:grid-cols-4">
+      {stats.map((s, i) => {
+        const body = (
+          <>
+            <span className="flex items-center justify-between text-sm text-muted">
+              <span className="flex items-center">{s.label}{s.info && <InfoTip side="left">{s.info}</InfoTip>}</span>
+              {s.href && <Icon name="arrowUpRight" className="h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100" />}
+            </span>
+            <span className="mt-3 block text-3xl font-semibold tabular-nums tracking-tight">{s.value.toLocaleString()}</span>
+            {s.change !== undefined && <span className="mt-1.5 block text-xs tabular-nums"><Delta change={s.change} period={s.period ?? ""} /></span>}
+          </>
+        );
+        // dividers between cells: right edge except the last in a row, bottom edge on the first row of the 2-up grid
+        const edges = `${i % 2 === 0 ? "border-r" : ""} ${i < stats.length - 2 ? "border-b lg:border-b-0" : ""} ${i < stats.length - 1 ? "lg:border-r" : ""} border-border`;
+        return s.href ? (
+          <Link key={s.label} href={s.href} className={`group block p-5 transition hover:bg-[#0f0f0f] ${edges}`}>{body}</Link>
+        ) : (
+          <div key={s.label} className={`p-5 ${edges}`}>{body}</div>
+        );
+      })}
+    </section>
   );
 }
 
-export type TabLink = { href: string; label: string; count?: number; active: boolean };
+export type TabLink = { href: string; label: string; icon?: IconName; count?: number; active: boolean };
 
-/** Tabs along a bottom border; the active one is white and underlined. */
+/** Tabs along a bottom border: icon, label and a count; the active one is blue with a blue underline. */
 export function Tabs({ tabs }: { tabs: TabLink[] }) {
   return (
-    <nav className="flex max-w-full gap-1 overflow-x-auto border-b border-border text-sm">
+    <nav className="flex max-w-full gap-6 overflow-x-auto border-b border-border text-sm">
       {tabs.map((t) => (
-        <Link key={t.href} href={t.href} aria-current={t.active ? "page" : undefined}
-          className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 px-3 pb-3 pt-1 transition ${
-            t.active ? "border-text font-medium text-text" : "border-transparent text-muted hover:text-text"
+        <Link key={t.href} href={t.href} scroll={false} aria-current={t.active ? "page" : undefined}
+          className={`-mb-px flex items-center gap-2 whitespace-nowrap border-b-2 pb-3 pt-1 font-medium transition ${
+            t.active ? "border-accent text-accent" : "border-transparent text-muted hover:border-border-strong hover:text-text"
           }`}>
+          {t.icon && <Icon name={t.icon} className="h-4 w-4" />}
           {t.label}
-          {t.count !== undefined && <span className="badge">{t.count.toLocaleString()}</span>}
+          {t.count !== undefined && (
+            <span className="rounded-md bg-surface-2 px-1.5 py-px text-xs tabular-nums text-muted">
+              {t.count.toLocaleString()}
+            </span>
+          )}
         </Link>
       ))}
     </nav>
   );
 }
 
-/** Highlight card: a label, a sentence and an optional progress row. */
-export function InsightCard({ label, children, progress, href }: {
-  label: string;
-  children: ReactNode;
-  /** 0–1, drawn as 12 segments */
-  progress?: number;
-  href?: string;
-}) {
-  const filled = Math.round((progress ?? 0) * 12);
-  const body = (
+/** Inline notice, e.g. "notifications are off": a quiet row with a coloured dot, not a filled banner. */
+export function Notice({ tone = "accent", children, href }: { tone?: "accent" | "warn"; children: ReactNode; href?: string }) {
+  const cls = "mb-6 flex items-center gap-3 rounded-lg border border-border bg-surface px-4 py-3 text-sm";
+  const inner = (
     <>
-      <p className="text-sm font-medium text-muted">{label}</p>
-      <div className="mt-3 flex-1 text-lg leading-snug">{children}</div>
-      {progress !== undefined && (
-        <div className="mt-4 flex gap-0.5" aria-hidden>
-          {Array.from({ length: 12 }, (_, i) => (
-            <span key={i} className={`h-1.5 flex-1 rounded-full ${i < filled ? "bg-accent" : "bg-surface-2"}`} />
-          ))}
-        </div>
-      )}
+      <span className={`h-2 w-2 shrink-0 rounded-full ${tone === "warn" ? "bg-warn" : "bg-accent"}`} aria-hidden />
+      <span className="flex-1">{children}</span>
+      {href && <Icon name="arrowRight" className="h-4 w-4 shrink-0 text-muted" />}
     </>
   );
-  const cls = "card flex h-full flex-col p-5";
-  return href ? <Link href={href} className={`${cls} transition hover:border-border-strong hover:bg-[#0f0f0f]`}>{body}</Link> : <div className={cls}>{body}</div>;
+  return href ? <Link href={href} className={`${cls} transition hover:border-border-strong`}>{inner}</Link> : <div className={cls}>{inner}</div>;
 }
 
-/** Inline notice, e.g. "notifications are off". */
-export function Notice({ tone = "accent", children, href }: { tone?: "accent" | "warn"; children: ReactNode; href?: string }) {
-  const cls = `mb-5 flex items-center gap-3 rounded-lg border px-4 py-3 text-sm ${
-    tone === "warn" ? "border-warn/25 bg-warn-soft text-warn" : "border-accent/25 bg-accent-soft text-[#7cb8ff]"
-  }`;
-  const inner = <>{children}{href && <Icon name="arrowRight" className="ml-auto h-4 w-4 shrink-0" />}</>;
-  return href ? <Link href={href} className={`${cls} hover:brightness-110`}>{inner}</Link> : <div className={cls}>{inner}</div>;
+/** On/off switch around a real checkbox, so it still submits "on" with the form. */
+export function Switch({ label, description, info, ...input }: {
+  label: ReactNode;
+  info?: ReactNode;
+  description?: ReactNode;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, "type">) {
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-4">
+      <span>
+        <span className="flex items-center text-sm font-medium">{label}{info && <InfoTip side="left">{info}</InfoTip>}</span>
+        {description && <span className="mt-0.5 block text-sm text-muted">{description}</span>}
+      </span>
+      <span className="relative mt-0.5 inline-flex shrink-0">
+        <input type="checkbox" role="switch" className="peer sr-only" {...input} />
+        <span className="h-5 w-9 rounded-full bg-border-strong transition peer-checked:bg-good peer-focus-visible:ring-2 peer-focus-visible:ring-accent/50" />
+        <span className="absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white shadow transition peer-checked:translate-x-4" />
+      </span>
+    </label>
+  );
 }

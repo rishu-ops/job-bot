@@ -37,7 +37,7 @@ function PostCard({ post, filtered }: { post: Post; filtered: boolean }) {
   return (
     <li className="card p-4 transition hover:border-border-strong sm:p-5">
       <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-accent to-info text-sm font-semibold text-white" aria-hidden>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-sm font-semibold text-text ring-1 ring-border-strong" aria-hidden>
           {poster[0]?.toUpperCase()}
         </span>
         <div className="min-w-0 flex-1">
@@ -50,8 +50,8 @@ function PostCard({ post, filtered }: { post: Post; filtered: boolean }) {
           </p>
         </div>
         {!filtered && (
-          <span className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums ${scoreClass(post.score)}`} title="Match score">
-            {post.score}%
+          <span className={`shrink-0 text-sm font-semibold tabular-nums ${scoreClass(post.score)}`} title="Match score">
+            {post.score}<span className="text-xs font-normal text-muted">%</span>
           </span>
         )}
       </div>

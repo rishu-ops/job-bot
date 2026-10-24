@@ -4,7 +4,7 @@ Users, their job profiles, notification channels and API keys come from the
 website's database. Job sites are searched once for everyone; each user's
 LinkedIn-post search uses their own Tavily or Brave key.
 
-    python main.py                  one full run (what the timer calls every 6 hours)
+    python main.py                  one full run (what GitHub Actions runs 3 times a day)
     python main.py --dry-run        same, but print alerts instead of sending them
     python main.py --digest         send each user the top jobs of the last 24 hours
     python main.py --import EMAIL   one-time: move profile.yaml + old jobs.db into the database
@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
 
-from jobbot import collectors
+from jobbot import ai, collectors, learn, semantic
 from jobbot import mailer
 from jobbot.collectors import collect_shared, from_linkedin_posts, plan_posts, post_queries
 from jobbot.config import ROOT, Role, Settings, settings_from_profile
@@ -52,26 +52,47 @@ def posts_due(user: dict) -> bool:
     return not last or datetime.now(timezone.utc) - last >= timedelta(hours=user["posts_every_hours"] - 1)
 
 
-def match_for_user(pg: PG, user_id: str, s: Settings, found: list[tuple[int, Job]]) -> int:
-    """Score every job this user hasn't seen yet. Returns how many matched."""
+def match_for_user(pg: PG, user: dict, s: Settings, found: list[tuple[int, Job]]) -> int:
+    """Score every job this user hasn't seen yet. Returns how many matched.
+
+    Score = 70% keyword rules (title, skills, experience) + 30% how well the job reads like the
+    user's resume (free embedding model), moved up or down by what they liked and turned down
+    before, minus the warnings. Without the model it's the keyword rules alone, as before."""
+    user_id = user["id"]
     known = pg.known_job_ids(user_id)
     unseen: dict[int, Job] = {}
     for job_id, job in found:  # first sighting wins, like scoring them one by one
         if job_id not in known:
             unseen.setdefault(job_id, job)
     reposts = pg.company_reposts([job.fingerprint.split("|")[0] for job in unseen.values()])
-    rows, descriptions = [], []
+    taste = learn.taste(pg.feedback(user_id))
+    rows, descriptions, candidates = [], [], []
     for job_id, job in unseen.items():
+        company = job.fingerprint.split("|")[0]
         reason, flags = reject_reason(job, s), []
+        if not reason and company in taste.blocked_companies:
+            reason = "a company you said no to"
         if not reason:
-            reason, flags = check(job, reposts.get(job.fingerprint.split("|")[0], 0))
+            reason, flags = check(job, reposts.get(company, 0))
         if reason:
-            rows.append((job_id, 0, reason, [], "rejected"))
+            rows.append((job_id, 0, reason, [], "rejected", None))
             continue
         points, why = score(job, s)
-        points = max(0, points - FLAG_PENALTY * len(flags))
+        candidates.append((job_id, job, points, why, flags))
+
+    # The meaning match and the learned taste, for all candidates in one batch
+    vecs = semantic.embed([semantic.profile_text(user)]
+                          + [semantic.job_text(j.title, j.company, j.description) for _, j, *_ in candidates]) if candidates else None
+    sims = vecs[1:] @ vecs[0] if vecs is not None else None
+    moves = taste.adjust(vecs[1:] if vecs is not None else None)
+    for i, (job_id, job, points, why, flags) in enumerate(candidates):
+        sim = None
+        if sims is not None:
+            sim = float(sims[i])
+            points = 0.7 * points + 0.3 * semantic.fit_points(sim) + float(moves[i])
+        points = int(max(0, min(100, round(points - FLAG_PENALTY * len(flags)))))
         status = "new" if points >= s.min_score else "rejected"
-        rows.append((job_id, points, why, flags, status))
+        rows.append((job_id, points, why, flags, status, sim))
         if status == "new":
             descriptions.append((job_id, job.description))
     pg.add_user_jobs(user_id, rows)
@@ -96,7 +117,10 @@ def run(dry_run: bool) -> None:
         log.info("no users with a saved job profile — nothing to do")
         return
     run_id = pg.start_run()
+    purged = pg.purge_old_jobs()
     pg.commit()
+    if purged:
+        log.info("removed %d job(s) older than a month", purged)
 
     settings = {u["id"]: settings_from_profile(
         u, {"SEARCH_PROVIDER": u["search_provider"] or "", "SEARCH_API_KEY": u["search_key"] or ""}) for u in users}
@@ -138,9 +162,15 @@ def run(dry_run: bool) -> None:
     sent = 0
     for u in users:
         mine = shared_found + [pool[j.fingerprint] for j in posts.get(u["id"], [])]
-        matched = match_for_user(pg, u["id"], settings[u["id"]], mine)
+        matched = match_for_user(pg, u, settings[u["id"]], mine)
         pg.commit()
         log.info("%s: %d new matches", u["email"], matched)
+        if u["ai"]:
+            try:
+                review_matches(pg, u, settings[u["id"]])
+            except Exception:  # the AI review is extra: a problem there must not stop alerts
+                log.exception("%s: AI review failed", u["email"])
+                pg.release()
         sent += notify_user(pg, u, settings[u["id"]], dry_run)
         try:
             email_hr(pg, u, dry_run)
@@ -151,6 +181,34 @@ def run(dry_run: bool) -> None:
     pg.finish_run(run_id, len(shared), new_jobs, sent, collectors.stats)
     pg.commit()
     log.info("done: fetched=%d new=%d sent=%d", len(shared), new_jobs, sent)
+
+
+def review_matches(pg: PG, user: dict, s: Settings) -> None:
+    """With the user's own AI key: review their best new matches and blend the AI's fit into the score.
+    Stays within the provider's daily limit (counted like the search keys)."""
+    key = user["ai"]
+    limits = ai.PROVIDERS[key["provider"]]
+    used = pg.api_usage_today(user["id"], key["provider"])
+    budget = min(limits["per_day"] - used, ai.MAX_PER_RUN)  # spread over the day's runs, and keep runs short
+    if budget <= 0:
+        return
+    jobs = pg.to_review(user["id"], budget * ai.PER_REQUEST)
+    pg.release()
+    if not jobs:
+        return
+    person = (f"{semantic.profile_text(user)} Wants jobs asking for at most {float(user['max_required_years']):g} years. "
+              f"Cities: {', '.join(user['locations'])}. Work modes: {', '.join(s.work_modes)}.")
+    verdicts, made = ai.review(key["provider"], key["key"], key["model"], person, jobs, budget)
+    pg.add_api_usage(user["id"], key["provider"], made, None, None)
+    rows = []
+    for j in jobs:
+        v = verdicts.get(j["id"])
+        if v:
+            score = round((1 - ai.WEIGHT) * j["score"] + ai.WEIGHT * v["fit"])
+            rows.append((j["id"], v["fit"], v, score, "new" if score >= s.min_score else "rejected"))
+    pg.save_reviews(rows)
+    pg.commit()
+    log.info("%s: AI reviewed %d job(s) in %d request(s) with %s", user["email"], len(rows), made, key["provider"])
 
 
 def notify_user(pg: PG, user: dict, s: Settings, dry_run: bool) -> int:

@@ -1,12 +1,13 @@
 import Link from "next/link";
-import { Icon } from "@/components/icons";
 import { DailyBars, Panel, Pipeline } from "@/components/charts";
 import { JobTable } from "@/components/job-table";
 import { PageHeader } from "@/components/page-header";
 import { SourceHealth } from "@/components/source-health";
-import { InsightCard, Notice, StatCard } from "@/components/ui";
+import { SetupChecklist } from "@/components/setup-checklist";
+import { Notice, StatStrip } from "@/components/ui";
 import { db } from "@/lib/db";
 import { daysAgo, jobRowSelect, matchesPerDay, sourceHealth, toJobRows } from "@/lib/data";
+import { getSetup } from "@/lib/setup";
 import { requireUser } from "@/lib/session";
 
 export default async function DashboardPage() {
@@ -14,7 +15,7 @@ export default async function DashboardPage() {
   const weekAgo = daysAgo(7);
   const matched = { userId: user.id, status: { not: "rejected" } };
 
-  const [profile, channel, counts, newThisWeek, newLastWeek, top, perDay, health, postsThisWeek] = await Promise.all([
+  const [profile, channel, counts, newThisWeek, newLastWeek, top, perDay, health, postsThisWeek, setup, weekTop] = await Promise.all([
     db.profile.findUnique({ where: { userId: user.id }, select: { paused: true } }),
     db.notificationChannel.findFirst({ where: { userId: user.id, enabled: true } }),
     db.userJob.groupBy({ by: ["status"], where: { userId: user.id }, _count: true }),
@@ -29,50 +30,70 @@ export default async function DashboardPage() {
     matchesPerDay(user.id),
     sourceHealth(),
     db.userJob.count({ where: { ...matched, createdAt: { gte: weekAgo }, job: { links: { some: { source: "linkedin_post" } } } } }),
+    getSetup(user.id),
+    // the week's 10 best matches, to see how many were right (thumbs up or acted on)
+    db.userJob.findMany({
+      where: { userId: user.id, createdAt: { gte: weekAgo }, status: { not: "rejected" } },
+      orderBy: { score: "desc" }, take: 10, select: { feedback: true, status: true },
+    }),
   ]);
+  const rated = weekTop.filter((j) => j.feedback || ["applied", "interview", "offer", "not_interested"].includes(j.status));
+  const right = weekTop.filter((j) => j.feedback === "up" || ["applied", "interview", "offer"].includes(j.status)).length;
   const count = (...s: string[]) => counts.filter((c) => s.includes(c.status)).reduce((n, c) => n + c._count, 0);
   const applied = count("applied", "interview", "offer");
 
   return (
     <>
       <PageHeader
-        title={`Welcome back, ${user.name.split(" ")[0]}!`}
-        description="Here's what the bot has found for you."
-        action={<Link href="/posts" className="btn-primary"><Icon name="megaphone" className="h-4 w-4" />LinkedIn posts</Link>}
+        title="Overview"
+        description={health.lastRun
+          ? `Last search ${health.lastRun.startedAt.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}. The bot searches 3 times a day: 9 AM, 3 PM and 9 PM.`
+          : "No search has run yet. The bot searches 3 times a day: 9 AM, 3 PM and 9 PM."}
       />
 
-      {!channel && <Notice href="/notifications">Turn on phone notifications to get new jobs instantly.</Notice>}
+      {setup.show && <SetupChecklist setup={setup} />}
+      {!setup.show && !channel && <Notice href="/notifications">Turn on phone notifications to get new jobs instantly.</Notice>}
       {profile?.paused && (
-        <Notice tone="warn" href="/profile">▲ Your searches are paused. Un-pause them in your job profile.</Notice>
+        <Notice tone="warn" href="/notifications#alerts">Your searches are paused. Turn them back on under Notifications.</Notice>
       )}
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard icon="sparkle" label="New matches this week" value={newThisWeek} change={newThisWeek - newLastWeek}
-          hint="vs last week" href="/jobs" />
-        <StatCard icon="inbox" label="Waiting to apply" value={count("new", "notified")} href="/jobs?tab=matches" />
-        <StatCard icon="send" label="Applied" value={count("applied")} href="/jobs?tab=applied" />
-        <StatCard icon="trophy" label="Interviews & offers" value={count("interview", "offer")} href="/jobs?tab=interview" />
-      </div>
+      <StatStrip stats={[
+        { label: "New matches this week", value: newThisWeek, change: newThisWeek - newLastWeek, period: "vs last week", href: "/jobs",
+          info: "Jobs found in the last 7 days that passed your filters and reached your minimum score." },
+        { label: "Waiting to apply", value: count("new", "notified"), href: "/jobs?tab=matches",
+          info: "Matches you haven't marked yet. Set a job to Applied or Not interested to move it out." },
+        { label: "Applied", value: count("applied"), href: "/jobs?tab=applied",
+          info: "Jobs you marked Applied, or that auto-send emailed HR about." },
+        { label: "Interviews & offers", value: count("interview", "offer"), href: "/jobs?tab=interview",
+          info: "Jobs you marked Interview or Offer. Keep them updated to track your progress." },
+      ]} />
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+      <Link href="/jobs" className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border bg-surface px-4 py-3 text-sm transition hover:border-border-strong">
+        <span className="font-medium">Match accuracy</span>
+        {rated.length ? (
+          <span className="text-muted"><b className="font-semibold text-text tabular-nums">{right} of {rated.length}</b> rated top matches this week were right for you.</span>
+        ) : (
+          <span className="text-muted">Rate your top matches with 👍 or 👎 and the bot learns what you want.</span>
+        )}
+        <span className="ml-auto text-xs text-muted">Rate jobs →</span>
+      </Link>
+
+      <div className="mt-8">
         <Panel
-          className="lg:col-span-2"
           title="Matching jobs per day"
-          action={<span className="text-xs text-muted">Last 14 days</span>}
+          info="How many new matches each search day brought, for the last 14 days. The tallest day is labelled."
+          action={<span className="text-xs text-muted">
+            Last 14 days · <Link href="/posts" className="text-text hover:underline">{postsThisWeek} from LinkedIn posts</Link> this week
+          </span>}
           footer={{ href: "/jobs", label: "View all jobs" }}
         >
           <DailyBars title="Matching jobs found per day" data={perDay} />
         </Panel>
-        <div className="grid gap-4">
-          <InsightCard label="LinkedIn posts" href="/posts" progress={Math.min(1, postsThisWeek / Math.max(1, newThisWeek))}>
-            <b className="font-semibold text-accent">{postsThisWeek}</b> hiring{" "}
-            {postsThisWeek === 1 ? "post" : "posts"} matched you this week. Contact the posters directly.
-          </InsightCard>
-        </div>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-3">
-        <Panel title="Application pipeline" footer={{ href: "/jobs?tab=applied", label: "Track applications" }}>
+      <div className="mt-8 grid items-start gap-6 lg:grid-cols-3">
+        <Panel title="Application pipeline"
+          info="Your matches as a funnel: how many you applied to, then got interviews and offers for. The % is the share of all matches." footer={{ href: "/jobs?tab=applied", label: "Track applications" }}>
           <Pipeline
             stages={[
               { label: "Matched", value: count("new", "notified", "not_interested") + applied, href: "/jobs?tab=matches" },
@@ -83,7 +104,7 @@ export default async function DashboardPage() {
           />
         </Panel>
 
-        <Panel className="lg:col-span-2" title="Top matches this week" footer={{ href: "/jobs", label: "View all matches" }} flush>
+        <Panel className="lg:col-span-2" title="Top matches this week" info={<>Every job gets 0–100 points: up to <b>40</b> for the title matching your job types, <b>40</b> for how many of your skills it mentions and <b>20</b> for experience. Each ⚠ warning takes 8 points off.</>} footer={{ href: "/jobs", label: "View all matches" }} flush>
           {top.length ? (
             <JobTable rows={toJobRows(top)} />
           ) : (

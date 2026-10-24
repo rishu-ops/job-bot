@@ -1,6 +1,6 @@
 # Job Radar
 
-A personal job-hunting bot with a website. Anyone with a Google account can sign in and gets their own profile and alerts. Every 6 hours it searches
+A personal job-hunting bot with a website. Anyone with a Google account can sign in and gets their own profile and alerts. Three times a day (9 AM, 3 PM, 9 PM IST) it searches
 LinkedIn, Indeed, Naukri, Glassdoor, company career pages and (optionally)
 LinkedIn hiring posts, scores each job against each user's profile, flags
 fake/agency/old jobs, and sends the best matches to the user's phone.
@@ -83,6 +83,25 @@ it's outside the user's cities, or it asks for money (scam). For *freshers-only*
 0–1 year or "fresher / entry level / junior" jobs are kept. Each ⚠️ warning (recruitment agency,
 personal Gmail HR, post older than 14 days, very short post, company that keeps reposting) removes
 8 points. Only jobs scoring at least the user's minimum get sent.
+
+On top of those keyword points (all free):
+
+- **Meaning match** (`jobbot/semantic.py`): a small open-source embedding model (FastEmbed,
+  BAAI/bge-small-en-v1.5, ~65 MB, CPU, no key) compares each job with the user's profile (job types,
+  skills, experience, notes, plus their resume when the upload really is one). The final score is 70%
+  keyword points + 30% this. The model is cached between GitHub Actions runs; if it can't load, scoring
+  falls back to the keyword points.
+- **Learning from 👍 / 👎** (`jobbot/learn.py`): users rate matches on the Jobs page. "Not this company"
+  skips that company from then on; new jobs that read like a liked job move up (+10), like a turned-down
+  one (wrong kind of job, too senior) move down (−20).
+- **Experience**: numbers next to "experience" win (the largest of them), company ages ("15 years ago")
+  are ignored, and a stray 10+ beside a smaller figure is taken as a typo.
+
+**Optional AI review** (`jobbot/ai.py`): a user can add their own key on *API keys & usage → AI review*:
+Groq, Google Gemini or OpenRouter (free plans), or Claude / OpenAI (paid). After matching, the AI reads
+the best new matches, five per request, within the provider's daily limit, and judges the real fit;
+that's blended 50/50 into the score and its note shows in the job's details. The model is picked from
+what the key can reach when it's saved.
 
 ## Developing
 
