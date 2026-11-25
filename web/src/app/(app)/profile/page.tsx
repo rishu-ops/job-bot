@@ -18,6 +18,7 @@ const STARTER = {
   workModes: ["onsite", "hybrid", "remote"],
   minSalaryLpa: null as number | null,
   description: null as string | null,
+  jobFocus: "contact",
 };
 
 const TABS: { key: ProfileTab; label: string; icon: IconName; description: string }[] = [
@@ -31,10 +32,12 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
   const user = await requireUser();
   const { tab: raw } = await searchParams;
   const tab = TABS.find((t) => t.key === raw) ?? TABS[0];
-  const [profile, resumeFile] = await Promise.all([
+  const [profile, resumeFile, mail] = await Promise.all([
     db.profile.findUnique({ where: { userId: user.id } }),
     db.resumeFile.findUnique({ where: { userId: user.id }, select: { fileName: true, mimeType: true, uploadedAt: true } }),
+    db.mailSettings.findUnique({ where: { userId: user.id }, select: { fromEmail: true, passwordEncrypted: true, autoSend: true } }),
   ]);
+  const autoSend = !mail?.fromEmail || !mail.passwordEncrypted ? "no mailbox" : mail.autoSend ? "on" : "off";
   const initial = profile ? { ...profile, roles: profile.roles as Role[] } : STARTER;
 
   return (
@@ -53,7 +56,7 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
         {tab.key === "resume" && <ResumeCard file={resumeFile} text={profile?.resumeText ?? null} currentSkills={profile?.skills ?? []} />}
         {/* version: re-mount after saves (here or e.g. resume skills) so the form shows fresh values.
             Always mounted, also on the Resume tab, so unsaved edits survive switching tabs. */}
-        <ProfileEditor version={profile?.updatedAt.toISOString() ?? "new"} initial={initial} tab={tab.key} />
+        <ProfileEditor version={profile?.updatedAt.toISOString() ?? "new"} initial={initial} tab={tab.key} autoSend={autoSend} />
       </div>
     </>
   );

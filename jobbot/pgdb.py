@@ -20,6 +20,11 @@ def database_url() -> str:
     return os.environ.get("DATABASE_URL_UNPOOLED") or os.environ["DATABASE_URL"]
 
 
+def _contact(contact_only: bool) -> str:
+    """SQL condition for users who only want jobs with an HR email or phone (jobs table as `j`)."""
+    return " AND (j.emails <> '' OR j.phones <> '')" if contact_only else ""
+
+
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -197,6 +202,32 @@ class PG:
                 [(real(t), source, url) for url, (t, source) in links.items()])
         return [(real(t), is_new) for t, is_new in targets]
 
+    def known_urls(self, urls: list[str]) -> set[str]:
+        """Which of these links are stored already."""
+        return {r["url"] for r in self.q("SELECT url FROM job_links WHERE url = ANY(%s)", list(set(urls)))}
+
+    def posts_without_contact(self, days: int) -> list[dict]:
+        """LinkedIn posts from the last `days` days with no email or phone yet (to read them in full)."""
+        return self.q("""
+            SELECT DISTINCT ON (j.id) j.id, j.title, j.company, j.location, j.is_remote, j.date_posted,
+                   coalesce(j.description, '') AS description, l.url
+            FROM jobs j JOIN job_links l ON l.job_id = j.id AND l.source = 'linkedin_post'
+            WHERE j.emails = '' AND j.phones = '' AND j.first_seen_at >= %s
+            ORDER BY j.id DESC""", _now() - timedelta(days=days))
+
+    def set_contacts(self, rows: list[tuple[int, str, str, str | None, str | None]]) -> None:
+        """(job id, emails, phones, full text, location) for jobs whose contacts were found or cleaned.
+        None keeps the stored text / location. The text is only stored where one was kept already (matches)."""
+        with self.conn.cursor() as cur:
+            cur.executemany("""
+                UPDATE jobs SET emails = %s, phones = %s,
+                    description = CASE WHEN %s::text IS NOT NULL AND description IS NOT NULL THEN %s ELSE description END,
+                    location = coalesce(%s, location)
+                WHERE id = %s""", [(e, p, text, text, loc, job_id) for job_id, e, p, text, loc in rows])
+
+    def jobs_with_emails(self) -> list[dict]:
+        return self.q("SELECT id, emails, phones FROM jobs WHERE emails <> ''")
+
     def add_link(self, job_id: int, source: str, url: str) -> None:
         self.q("INSERT INTO job_links (job_id, source, url) VALUES (%s, %s, %s) ON CONFLICT (url) DO NOTHING",
                job_id, source, url)
@@ -226,12 +257,12 @@ class PG:
                 [(user_id, job_id, score, reason[:300], flags, status, sim)
                  for job_id, score, reason, flags, status, sim in rows])
 
-    def to_review(self, user_id: str, limit: int) -> list[dict]:
+    def to_review(self, user_id: str, limit: int, contact_only: bool = False) -> list[dict]:
         """Best new matches from the last 2 days the AI hasn't reviewed yet."""
-        return self.q("""
+        return self.q(f"""
             SELECT uj.id, uj.score, j.title, j.company, j.location, j.description
             FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
-            WHERE uj.user_id = %s AND uj.status = 'new' AND uj.ai_score IS NULL AND uj.created_at >= %s
+            WHERE uj.user_id = %s AND uj.status = 'new' AND uj.ai_score IS NULL AND uj.created_at >= %s{_contact(contact_only)}
             ORDER BY uj.score DESC LIMIT %s""", user_id, _now() - timedelta(days=2), limit)
 
     def save_reviews(self, rows: list[tuple[int, int, dict, int, str]]) -> None:
@@ -249,19 +280,21 @@ class PG:
             FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
             WHERE uj.user_id = %s AND uj.feedback IS NOT NULL""", user_id)
 
-    def pending(self, user_id: str, min_score: int, limit: int) -> list[dict]:
-        rows = self.q("""
+    def pending(self, user_id: str, min_score: int, limit: int, contact_only: bool = False) -> list[dict]:
+        """New matches not sent yet. Only from the last week: a job that waited longer (e.g. it got an HR
+        email only later, or the user switched to all jobs) is stale news for a phone alert."""
+        rows = self.q(f"""
             SELECT uj.id AS user_job_id, uj.score, uj.reason AS score_reason, uj.flags, j.*
             FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
-            WHERE uj.user_id = %s AND uj.status = 'new' AND uj.score >= %s
-            ORDER BY uj.score DESC, uj.created_at DESC LIMIT %s""", user_id, min_score, limit)
+            WHERE uj.user_id = %s AND uj.status = 'new' AND uj.score >= %s AND uj.created_at >= %s{_contact(contact_only)}
+            ORDER BY uj.score DESC, uj.created_at DESC LIMIT %s""", user_id, min_score, _now() - timedelta(days=7), limit)
         return [self._for_alert(r) for r in rows]
 
-    def recent_notified(self, user_id: str, since: datetime, limit: int) -> list[dict]:
-        rows = self.q("""
+    def recent_notified(self, user_id: str, since: datetime, limit: int, contact_only: bool = False) -> list[dict]:
+        rows = self.q(f"""
             SELECT uj.id AS user_job_id, uj.score, uj.reason AS score_reason, uj.flags, j.*
             FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
-            WHERE uj.user_id = %s AND uj.notified_at >= %s
+            WHERE uj.user_id = %s AND uj.notified_at >= %s{_contact(contact_only)}
             ORDER BY uj.score DESC LIMIT %s""", user_id, since, limit)
         return [self._for_alert(r) for r in rows]
 

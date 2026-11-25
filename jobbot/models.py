@@ -11,14 +11,21 @@ _NON_WORD = re.compile(r"[^a-z0-9 ]+")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 # Indian mobile numbers: optional +91 / 0, then 10 digits starting 6-9 (spaces/dashes allowed)
 _PHONE = re.compile(r"(?<![\d+])(?:\+?91[\s-]?|0)?([6-9]\d{4}[\s-]?\d{5})(?!\d)")
-_NOT_HR = re.compile(r"\.(png|jpe?g|gif|webp|svg)$|noreply|no-reply|example\.com|sentry|wixpress", re.I)
+_NOT_HR = re.compile(r"\.(png|jpe?g|gif|webp|svg)$|noreply|no-reply|donotreply|example\.com|sentry|wixpress", re.I)
+# Addresses big company pages print that aren't a recruiter: "reasonableaccommodations@", "privacy@" ...
+# Long words match the start ("privacy.office@"); short ones only the whole name, so priya@ / irfan@ stay.
+_NOT_HR_BOX = re.compile(
+    r"^(?:[a-z.\-]*(?:accommodat|accessib)[a-z.\-]*|(?:privacy|compliance|whistle|grievance|unsubscribe)[a-z.\-]*|"
+    r"data\.?protection|postmaster|webmaster|dpo|gdpr|legal|ethics|security|abuse|support|help|helpdesk|"
+    r"customer\.?care|billing|invoices?|accounts|press|media|pr|marketing|sales|partners?|investors?|ir|feedback)@",
+    re.I)
 
 
 def find_emails(text: str) -> list[str]:
     seen = []
     for e in _EMAIL.findall(text or ""):
         e = e.strip(".").lower()
-        if not _NOT_HR.search(e) and e not in seen:
+        if not _NOT_HR.search(e) and not _NOT_HR_BOX.match(e) and e not in seen:
             seen.append(e)
     return seen[:3]
 

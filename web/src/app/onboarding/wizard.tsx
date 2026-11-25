@@ -9,6 +9,7 @@ import { ensureNtfyTopic } from "@/app/(app)/notifications/actions";
 import { TestButton } from "@/app/(app)/notifications/test-button";
 import { Chips } from "@/components/chips";
 import { Icon } from "@/components/icons";
+import { JobFocusPicker, type JobFocus } from "@/components/job-focus";
 import { CITY_SUGGESTIONS, DEFAULT_SKIP_WORDS, ROLE_PRESETS, SKILLS } from "@/lib/skills";
 import type { Role } from "@/lib/types";
 
@@ -30,6 +31,7 @@ export function Wizard({ firstName }: { firstName: string }) {
   // Everything the user picks
   const [resume, setResume] = useState<{ text: string; fileName: string } | null>(null);
   const [description, setDescription] = useState("");
+  const [focus, setFocus] = useState<JobFocus>("contact");
   const [experience, setExperience] = useState("1");
   const [maxYears, setMaxYears] = useState("3");
   const [roles, setRoles] = useState<Role[]>([]);
@@ -94,6 +96,7 @@ export function Wizard({ firstName }: { firstName: string }) {
       resumeText: resume?.text ?? "",
       resumeFileName: resume?.fileName ?? "",
       postsEnabled: "on",
+      jobFocus: focus,
     };
     Object.entries(fields).forEach(([k, v]) => f.append(k, v));
     startSave(async () => {
@@ -189,6 +192,9 @@ export function Wizard({ firstName }: { firstName: string }) {
                 <input type="number" step="0.5" min={0} value={maxYears} onChange={(e) => setMaxYears(e.target.value)} className="input" />
               </Field>
             </div>
+            <Field label="What should the bot find for you?" className="mt-8" hint="You can change this later in your job profile.">
+              <JobFocusPicker name="wizardJobFocus" defaultValue={focus} onChange={setFocus} />
+            </Field>
           </Step>
         )}
 

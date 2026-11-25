@@ -47,6 +47,8 @@ export function scoreClass(score: number) {
 const fmtDate = (d: Date | null) => (d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—");
 const sourceName = (s: string) => SOURCE_NAMES[s] ?? s;
 const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+/** Phones are stored as 10-digit Indian mobiles (jobbot/models.py find_phones). */
+const whatsappLink = (phone: string) => `https://wa.me/91${phone.replace(/\D/g, "").slice(-10)}`;
 
 /** Jobs as table rows; click a row to open its details (why it matched, warnings, HR contacts, apply links) in a modal. */
 export function JobTable({ rows }: { rows: JobRow[] }) {
@@ -253,6 +255,9 @@ function JobModal({ uj, onClose }: { uj: JobRow; onClose: () => void }) {
                   <Icon name={icon} className="h-4 w-4 shrink-0 text-muted" />
                   <a href={href} className="min-w-0 truncate hover:underline">{v}</a>
                   <CopyButton text={v} />
+                  {icon === "phone" && (
+                    <a href={whatsappLink(v)} target="_blank" rel="noreferrer" className="text-accent hover:underline">WhatsApp</a>
+                  )}
                 </li>
               ))}
             </ul>

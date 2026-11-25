@@ -7,6 +7,7 @@ still run and the error is just logged.
 import html
 import logging
 import re
+import time
 from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
@@ -14,7 +15,7 @@ import requests
 from jobspy import scrape_jobs
 
 from .config import Settings
-from .models import Job
+from .models import Job, find_emails, find_phones
 from .scoring import city_in_text
 
 log = logging.getLogger("jobbot.collect")
@@ -390,6 +391,99 @@ def from_linkedin_posts(s: Settings, queries: list[str], usage: dict | None = No
         log.info("posts '%s': %d new", query, kept)
         record("linkedin_post", jobs=kept)
     return jobs
+
+
+# ---------------------------------------------------------------- full post text
+# Search results give only the first ~600 characters of a post, and the HR email is usually at the end:
+# in a test, 6 of 15 posts that looked contact-less had an email further down. So posts without a contact
+# are opened in full: the public post page first (free), Tavily's page reader if LinkedIn blocks us.
+FULL_READS_PER_RUN = 80
+_BROWSER = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) "
+                          "Chrome/131.0 Safari/537.36", "Accept-Language": "en-IN,en;q=0.9"}
+# The post body and each comment are <p class="attributed-text-segment-list__content ...">; comments add "comment__text"
+_TEXT_BLOCK = re.compile(r'<p[^>]*class="([^"]*attributed-text-segment-list__content[^"]*)"[^>]*>(.*?)</p>', re.S)
+_MD_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+
+
+def _page_text(page: str) -> str:
+    """The post's own text from a public post page, without the comments (where job seekers leave their emails)."""
+    for cls, body in _TEXT_BLOCK.findall(page):
+        if "comment" not in cls:
+            return html.unescape(_TAGS.sub("", re.sub(r"<br\s*/?>", "\n", body))).strip()
+    return ""
+
+
+def _reader_text(raw: str) -> str:
+    """The post's own text from Tavily's page copy (markdown). The comments come after it, their links tagged
+    public_post_comment, so cut at the paragraph before the first of those."""
+    cut = raw.find("public_post_comment")
+    if cut > 0:
+        para = raw.rfind("\n\n", 0, cut)
+        raw = raw[:para if para > 0 else cut]
+    return _MD_LINK.sub(r"\1", raw).strip()
+
+
+def _with_full_text(job: Job, text: str, s: Settings) -> bool:
+    """Put the full post text on the job and look for contacts again. True if a contact turned up."""
+    if len(text) <= len(job.description) // 2:  # a cookie wall or an error page, not the post
+        return False
+    tags = job.description.rsplit("\nTags: ", 1)[1] if "\nTags: " in job.description else ""
+    job.description = text + (f"\nTags: {tags}" if tags else "")
+    job.emails, job.phones = find_emails(text), find_phones(text)
+    # the full text beats the snippet's guess ("Location: Delhi NCR" is often below the cut)
+    location, remote = _post_location(text, s)
+    if location:
+        job.location, job.is_remote = location, remote
+    return bool(job.emails or job.phones)
+
+
+def read_full_posts(jobs: list[Job], s: Settings, usage: dict | None = None, limit: int = FULL_READS_PER_RUN) -> int:
+    """Open posts that show no contact and read the whole text. Changes the jobs in place; returns how many
+    gained an email or phone. Tavily (the user's key) is the fallback; its page reader costs 1 credit per 5 pages."""
+    usage = {} if usage is None else usage
+    todo = [j for j in jobs if j.source == "linkedin_post" and not (j.emails or j.phones)][:limit]
+    found, blocked, fallback = 0, 0, []
+    session = requests.Session()
+    for i, job in enumerate(todo):
+        if blocked >= 3:  # LinkedIn stopped answering us: the rest go to the fallback
+            fallback += todo[i:]
+            break
+        try:
+            r = session.get(job.url, headers=_BROWSER, timeout=20)
+        except requests.RequestException as e:
+            log.info("full post %s: %s", job.url, e)
+            continue
+        if r.status_code in (404, 410):  # the post was deleted
+            continue
+        text = _page_text(r.text) if r.status_code == 200 else ""
+        if not text:
+            blocked += 1
+            fallback.append(job)
+            continue
+        blocked = 0
+        found += _with_full_text(job, text, s)
+        time.sleep(0.5)
+    if fallback and s.env.get("SEARCH_PROVIDER") == "tavily" and s.env.get("SEARCH_API_KEY"):
+        for n in range(0, len(fallback), 20):  # the page reader takes up to 20 links at a time
+            batch = {j.url: j for j in fallback[n:n + 20]}
+            try:
+                r = requests.post("https://api.tavily.com/extract", timeout=60,
+                                  headers={"Authorization": f"Bearer {s.env['SEARCH_API_KEY']}"},
+                                  json={"urls": list(batch), "extract_depth": "basic"})
+                r.raise_for_status()
+            except requests.RequestException as e:
+                log.warning("tavily page reader failed: %s", e)
+                record("linkedin_post", error=f"tavily page reader: {e}")
+                break
+            results = r.json().get("results", [])
+            usage["requests"] = usage.get("requests", 0) + -(-len(results) // 5)  # credits, rounded up
+            for res in results:
+                if (job := batch.get(res.get("url", ""))) is not None:
+                    found += _with_full_text(job, _reader_text(res.get("raw_content") or ""), s)
+    if todo:
+        log.info("full posts: read %d, %d gained a contact%s", len(todo), found,
+                 f" ({len(fallback)} through Tavily, LinkedIn blocked us)" if fallback else "")
+    return found
 
 
 def collect_shared(s: Settings) -> list[Job]:

@@ -2,9 +2,10 @@ import Link from "next/link";
 import { Icon } from "@/components/icons";
 import { JobTable } from "@/components/job-table";
 import { PageHeader } from "@/components/page-header";
+import { Notice } from "@/components/ui";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { jobRowSelect, toJobRows } from "@/lib/data";
+import { jobRowSelect, myJobs, toJobRows } from "@/lib/data";
 import { requireUser } from "@/lib/session";
 import { JOB_TABS } from "@/lib/types";
 import type { IconName } from "@/components/icons";
@@ -21,9 +22,11 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const tab = JOB_TABS.find((t) => t.key === sp.tab) ?? JOB_TABS[0];
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const page = Math.max(1, Number(sp.page) || 1);
+  const mine = await myJobs(user.id);
+  const contactOnly = "AND" in mine;
 
   const where: Prisma.UserJobWhereInput = {
-    userId: user.id,
+    ...mine,
     status: { in: [...tab.statuses] },
     ...(q && {
       job: {
@@ -44,7 +47,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       select: jobRowSelect,
     }),
     db.userJob.count({ where }),
-    db.userJob.groupBy({ by: ["status"], where: { userId: user.id }, _count: true }),
+    db.userJob.groupBy({ by: ["status"], where: mine, _count: true }),
   ]);
   const countFor = (statuses: readonly string[]) =>
     counts.filter((c) => statuses.includes(c.status)).reduce((n, c) => n + c._count, 0);
@@ -69,6 +72,10 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
           active: t.key === tab.key,
         }))}
       />
+
+      {contactOnly && (
+        <Notice href="/profile#focus">Showing only jobs with an HR email or phone number. Change this in your job profile.</Notice>
+      )}
 
       <form className="relative mb-4 sm:w-80">
         <input type="hidden" name="tab" value={tab.key} />

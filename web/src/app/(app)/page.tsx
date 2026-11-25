@@ -8,7 +8,7 @@ import { SetupChecklist, Suggestions } from "@/components/setup-checklist";
 import { Icon } from "@/components/icons";
 import { Notice, StatStrip } from "@/components/ui";
 import { db } from "@/lib/db";
-import { daysAgo, jobRowSelect, matchesPerDay, sourceHealth, toJobRows } from "@/lib/data";
+import { daysAgo, jobRowSelect, matchesPerDay, myJobs, sourceHealth, toJobRows } from "@/lib/data";
 import { getSetup } from "@/lib/setup";
 import { requireUser } from "@/lib/session";
 import { AI_PROVIDERS } from "@/lib/ai";
@@ -31,28 +31,29 @@ function nextSearch(lower = false, now = new Date()) {
 export default async function DashboardPage() {
   const user = await requireUser();
   const weekAgo = daysAgo(7);
-  const matched = { userId: user.id, status: { not: "rejected" } };
+  const mine = await myJobs(user.id);
+  const matched = { ...mine, status: { not: "rejected" } };
 
   const monthStart = new Date(new Date().toISOString().slice(0, 7) + "-01");
   const [profile, channel, counts, newThisWeek, newLastWeek, top, perDay, health, postsThisWeek, setup, weekTop, mail, keys, usage] = await Promise.all([
     db.profile.findUnique({ where: { userId: user.id }, select: { paused: true, roles: true, locations: true, experienceYears: true, minScore: true, postsEnabled: true } }),
     db.notificationChannel.findFirst({ where: { userId: user.id, enabled: true } }),
-    db.userJob.groupBy({ by: ["status"], where: { userId: user.id }, _count: true }),
+    db.userJob.groupBy({ by: ["status"], where: mine, _count: true }),
     db.userJob.count({ where: { ...matched, createdAt: { gte: weekAgo } } }),
     db.userJob.count({ where: { ...matched, createdAt: { gte: daysAgo(14), lt: weekAgo } } }),
     db.userJob.findMany({
-      where: { userId: user.id, status: { in: ["new", "notified"] }, createdAt: { gte: weekAgo } },
+      where: { ...mine, status: { in: ["new", "notified"] }, createdAt: { gte: weekAgo } },
       orderBy: [{ score: "desc" }, { createdAt: "desc" }],
       take: 5,
       select: jobRowSelect,
     }),
-    matchesPerDay(user.id),
+    matchesPerDay(mine),
     sourceHealth(),
     db.userJob.count({ where: { ...matched, createdAt: { gte: weekAgo }, job: { links: { some: { source: "linkedin_post" } } } } }),
     getSetup(user.id),
     // the week's 10 best matches, to see how many were right (thumbs up or acted on)
     db.userJob.findMany({
-      where: { userId: user.id, createdAt: { gte: weekAgo }, status: { not: "rejected" } },
+      where: { ...mine, createdAt: { gte: weekAgo }, status: { not: "rejected" } },
       orderBy: { score: "desc" }, take: 10, select: { feedback: true, status: true },
     }),
     db.mailSettings.findUnique({ where: { userId: user.id }, select: { fromEmail: true, passwordEncrypted: true, autoSend: true, autoMinScore: true } }),

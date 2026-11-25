@@ -29,6 +29,18 @@ export async function sourceHealth(runs = 8) {
   };
 }
 
+/** A job with an HR email or phone. */
+export const HAS_CONTACT = {
+  job: { OR: [{ emails: { not: "" } }, { phones: { not: "" } }] },
+} satisfies Prisma.UserJobWhereInput;
+
+/** The user's jobs they get to see. With "Only jobs with an HR contact" the others are hidden everywhere
+ *  (the bot still scores them, so switching back shows them again). Spread it in place of `userId`. */
+export async function myJobs(userId: string): Promise<Prisma.UserJobWhereInput> {
+  const profile = await db.profile.findUnique({ where: { userId }, select: { jobFocus: true } });
+  return profile?.jobFocus === "contact" ? { userId, AND: [HAS_CONTACT] } : { userId };
+}
+
 export function daysAgo(days: number): Date {
   return new Date(Date.now() - days * 86400_000);
 }
@@ -42,12 +54,12 @@ export function lastDays(days: number): string[] {
   });
 }
 
-/** Matching jobs (not filtered out) found for a user per day. */
-export async function matchesPerDay(userId: string, days = 14) {
+/** Matching jobs (not filtered out) found for a user per day. `mine`: from myJobs(). */
+export async function matchesPerDay(mine: Prisma.UserJobWhereInput, days = 14) {
   const since = new Date();
   since.setDate(since.getDate() - days);
   const rows = await db.userJob.findMany({
-    where: { userId, status: { not: "rejected" }, createdAt: { gte: since } },
+    where: { ...mine, status: { not: "rejected" }, createdAt: { gte: since } },
     select: { createdAt: true },
   });
   const counts = new Map<string, number>();

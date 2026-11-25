@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Icon, type IconName } from "@/components/icons";
 import { InfoTip } from "@/components/info-tip";
+import { JobFocusPicker, type JobFocus } from "@/components/job-focus";
 import { KeywordHelp } from "@/components/keyword-prompt";
 import { RoleEditor } from "@/components/role-editor";
 import { SaveBar, Section, StepperInput, UnitInput, useUnsavedChanges } from "@/components/settings";
@@ -21,6 +23,7 @@ type Initial = {
   workModes: string[];
   minSalaryLpa: number | null;
   description: string | null;
+  jobFocus: string;
 };
 
 const WORK_MODES: { id: string; label: string; icon: IconName }[] = [
@@ -34,14 +37,19 @@ const WORK_MODES: { id: string; label: string; icon: IconName }[] = [
 /** Tabs of the profile page. One form behind them (hidden tabs stay mounted), so edits survive switching tabs. */
 export type ProfileTab = "search" | "skills" | "resume" | "filters";
 
-export function ProfileEditor({ initial, version, tab }: { initial: Initial; version: string; tab: ProfileTab }) {
+export function ProfileEditor({ initial, version, tab, autoSend }: {
+  initial: Initial; version: string; tab: ProfileTab;
+  /** auto-send to HR: "on" / "off" / "no mailbox", shown under the job focus choice */
+  autoSend: "on" | "off" | "no mailbox";
+}) {
   const [state, action, pending] = useActionState<SaveState, FormData>(saveProfile, {});
-  return <ProfileForm key={version} initial={initial} action={action} state={state} pending={pending} tab={tab} />;
+  return <ProfileForm key={version} initial={initial} action={action} state={state} pending={pending} tab={tab} autoSend={autoSend} />;
 }
 
 /** What the bot looks for, split over tabs. */
-function ProfileForm({ initial, action, state, pending, tab }: {
+function ProfileForm({ initial, action, state, pending, tab, autoSend }: {
   tab: ProfileTab;
+  autoSend: "on" | "off" | "no mailbox";
   initial: Initial;
   action: (form: FormData) => void;
   state: SaveState;
@@ -53,6 +61,22 @@ function ProfileForm({ initial, action, state, pending, tab }: {
   return (
     <form action={action} {...formProps}>
       <div hidden={tab !== "search"}>
+      <Section id="focus" title="What should the bot find for you?"
+        info={<>
+          <p><b>Only jobs with an HR contact</b>: the bot still searches everywhere, but only shows and sends jobs whose post gives an HR email or phone number. The others are hidden on every page.</p>
+          <p className="mt-2">Switch back to <b>All jobs</b> any time: the hidden jobs come back.</p>
+        </>}>
+        <JobFocusPicker defaultValue={(initial.jobFocus === "contact" ? "contact" : "all") as JobFocus} />
+        <Link href="/email?tab=auto" className="mt-4 inline-flex items-center gap-2 text-sm text-muted hover:text-text">
+          <Icon name="send" className="h-4 w-4" />
+          Email HR for me automatically:{" "}
+          <b className={autoSend === "on" ? "font-medium text-good" : "font-medium text-text"}>
+            {autoSend === "on" ? "On" : autoSend === "off" ? "Off" : "Connect your mailbox first"}
+          </b>
+          <Icon name="arrowRight" className="h-3.5 w-3.5" />
+        </Link>
+      </Section>
+
       <Section id="job-types" title="What jobs do you want?" description="Each one is searched separately."
         info={<>
           <p>The bot searches job sites for each job type you add here.</p>

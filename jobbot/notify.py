@@ -36,12 +36,18 @@ def _feedback_buttons(job: dict) -> list[dict]:
             for label, value in (("👍 Interested", "up"), ("👎 Not for me", "down"))]
 
 
+def whatsapp_link(phones: str) -> str:
+    """wa.me link for the first number (stored as 10-digit Indian mobiles, see models.find_phones)."""
+    return "https://wa.me/91" + phones.split(",")[0].strip()[-10:]
+
+
 def _contact_lines(job: dict) -> list[str]:
     lines = []
     if job.get("emails"):
         lines.append(f"📧 HR: {job['emails']}")
     if job.get("phones"):
         lines.append(f"📞 {job['phones']}")
+        lines.append(f"💬 WhatsApp: {whatsapp_link(job['phones'])}")
     lines += [f"⚠️ {f}" for f in (job.get("flags") or "").splitlines() if f]
     return lines
 
@@ -133,6 +139,8 @@ def _ntfy(jobs: list[dict], env: dict, summary_title: str | None = None, extra: 
         if job.get("emails"):
             buttons = [{"action": "view", "label": "Email HR",
                         "url": "mailto:" + job["emails"].split(",")[0].strip(), "clear": False}] + buttons
+        elif job.get("phones"):
+            buttons = [{"action": "view", "label": "WhatsApp HR", "url": whatsapp_link(job["phones"]), "clear": False}] + buttons
         buttons = feedback + buttons[:3 - len(feedback)]
         r = requests.post(server, timeout=30, json={
             "topic": topic,

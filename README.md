@@ -25,6 +25,7 @@ systemctl --user status job-radar-web job-bot.timer   # is everything on?
 systemctl --user list-timers job-bot*                 # next runs
 ./run.sh                                              # run a search right now
 ./run.sh --dry-run                                    # search, print alerts instead of sending
+.venv/bin/python main.py --fix-contacts             # drop junk HR emails, re-read 2 weeks of posts in full
 journalctl --user -u job-radar-web -f                 # website logs
 ```
 
@@ -57,7 +58,8 @@ journalctl --user -u job-radar-web -f                 # website logs
   Applied / Interview / Offer / Not interested
 - **LinkedIn posts** — “we're hiring” posts that match, newest first: who posted, when, the post text,
   HR email/phone, a link to the post and *Email HR with my resume*; filter to the last 24 hours / 3 days / week
-- **Job profile** — job types (main one, freshers-only), cities, skills, experience, skip words,
+- **Job profile** — *what to find*: **only jobs with an HR contact** (email or phone; the rest are hidden
+  everywhere and never sent) or **all jobs**; job types (main one, freshers-only), cities, skills, experience, skip words,
   alert settings, LinkedIn post search phrases
 - **Notifications** — turn on ntfy, scan the QR code with your phone, send a test
 - **Email to HR** — connect your own mailbox (Gmail app password, or any SMTP server), write an email

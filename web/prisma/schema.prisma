@@ -109,6 +109,8 @@ model Profile {
   /// where the next run continues when the phrases make more searches than fit in a day
   postsCursor      Int       @default(0) @map("posts_cursor")
   paused           Boolean   @default(false)
+  // "contact": only jobs with an HR email or phone are shown and sent; "all": every match
+  jobFocus         String    @default("all") @map("job_focus")
   /// onsite | hybrid | remote — which work modes the user accepts
   workModes        String[]  @default(["onsite", "hybrid", "remote"]) @map("work_modes")
   /// skip jobs that state a salary below this (lakh per year); null = no limit

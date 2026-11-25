@@ -71,6 +71,7 @@ const ProfileInput = z.object({
   resumeFileName: z.string().max(200).optional(),
   postsEnabled: z.literal("on").optional(),
   paused: z.literal("on").optional(),
+  jobFocus: z.enum(["contact", "all"]).optional(),
 });
 
 export type SaveState = { ok?: boolean; error?: string };
@@ -161,6 +162,7 @@ export async function saveProfile(_prev: SaveState, form: FormData): Promise<Sav
     ...(p.postsEnabled && { postsEnabled: true }),
     ...(p.paused && { paused: true }),
     ...(p.workModes && { workModes: p.workModes }),
+    ...(p.jobFocus && { jobFocus: p.jobFocus }),
     ...(p.description !== undefined && { description: p.description.trim() || null }),
     ...(p.resumeText !== undefined && { resumeText: p.resumeText || null, resumeFileName: p.resumeFileName || null }),
   };

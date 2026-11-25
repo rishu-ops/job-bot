@@ -11,6 +11,7 @@ import { timeAgo } from "@/lib/posts";
 type Post = JobRow & { postedAt: string };
 
 const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
+const whatsappLink = (phone: string) => `https://wa.me/91${phone.replace(/\D/g, "").slice(-10)}`;
 
 /** LinkedIn hiring posts as cards: who posted, when, the post text, HR contacts and what to do next. */
 export function PostList({ posts, filtered }: { posts: Post[]; filtered: boolean }) {
@@ -97,6 +98,7 @@ function PostCard({ post, filtered }: { post: Post; filtered: boolean }) {
                 <Icon name="phone" className="h-3.5 w-3.5" />{ph}
               </a>
               <CopyButton text={ph} />
+              <a href={whatsappLink(ph)} target="_blank" rel="noreferrer" className="text-accent hover:underline">WhatsApp</a>
             </span>
           ))}
         </div>

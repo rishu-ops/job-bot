@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
-import { jobRowSelect, toJobRows } from "@/lib/data";
+import { jobRowSelect, myJobs, toJobRows } from "@/lib/data";
 import { newestFirst, postedAt } from "@/lib/posts";
 import { requireUser } from "@/lib/session";
 import type { PostVars } from "@/lib/posts";
@@ -27,8 +27,9 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
   const page = Math.max(1, Number(sp.page) || 1);
 
   const isPost = { links: { some: { source: "linkedin_post" } } } satisfies Prisma.JobWhereInput;
+  const mine = await myJobs(user.id);
   const where: Prisma.UserJobWhereInput = {
-    userId: user.id,
+    ...mine,
     status: filtered ? "rejected" : { not: "rejected" },
     job: isPost,
   };
@@ -44,8 +45,8 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
         job: { select: { links: { where: { source: "linkedin_post" }, select: { url: true }, take: 1 } } },
       },
     }),
-    db.userJob.count({ where: { userId: user.id, status: { not: "rejected" }, job: isPost } }),
-    db.userJob.count({ where: { userId: user.id, status: "rejected", job: isPost } }),
+    db.userJob.count({ where: { ...mine, status: { not: "rejected" }, job: isPost } }),
+    db.userJob.count({ where: { ...mine, status: "rejected", job: isPost } }),
     db.profile.findUnique({ where: { userId: user.id }, select: { postsEnabled: true, postsLastRunAt: true } }),
     db.apiKey.findFirst({ where: { userId: user.id, provider: { in: ["tavily", "brave"] } }, select: { provider: true } }),
   ]);

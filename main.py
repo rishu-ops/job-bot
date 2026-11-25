@@ -7,6 +7,7 @@ LinkedIn-post search uses their own Tavily or Brave key.
     python main.py                  one full run (what GitHub Actions runs 3 times a day)
     python main.py --dry-run        same, but print alerts instead of sending them
     python main.py --digest         send each user the top jobs of the last 24 hours
+    python main.py --fix-contacts   drop junk HR emails, and read the last 2 weeks' contact-less posts in full
     python main.py --import EMAIL   one-time: move profile.yaml + old jobs.db into the database
 """
 
@@ -19,10 +20,10 @@ from dotenv import load_dotenv
 
 from jobbot import ai, collectors, learn, semantic
 from jobbot import mailer
-from jobbot.collectors import collect_shared, from_linkedin_posts, plan_posts, post_queries
+from jobbot.collectors import collect_shared, from_linkedin_posts, plan_posts, post_queries, read_full_posts
 from jobbot.config import ROOT, Role, Settings, settings_from_profile
 from jobbot.keys import decrypt
-from jobbot.models import Job
+from jobbot.models import Job, find_emails, find_phones
 from jobbot.notify import emailed_lines, send, send_note
 from jobbot.pgdb import PG, database_url
 from jobbot.scoring import reject_reason, score
@@ -131,6 +132,7 @@ def run(dry_run: bool) -> None:
 
     # LinkedIn posts: per user, on their own key and schedule
     posts: dict[str, list[Job]] = {}
+    read: set[str] = set()  # posts opened in full this run (two users can find the same post)
     for u in users:
         s = settings[u["id"]]
         if s.posts_enabled and u["search_key"] and posts_due(u):
@@ -143,6 +145,13 @@ def run(dry_run: bool) -> None:
                 continue
             usage: dict = {}
             posts[u["id"]] = from_linkedin_posts(s, queries, usage)
+            # Posts new to us and without a contact in the short search snippet: read the whole post
+            fresh = [j for j in posts[u["id"]] if j.url not in read]
+            known = pg.known_urls([j.url for j in fresh]) if fresh else set()
+            pg.release()
+            fresh = [j for j in fresh if j.url not in known]
+            read.update(j.url for j in fresh)
+            read_full_posts(fresh, s, usage)
             pg.add_api_usage(u["id"], u["search_provider"], usage.get("requests", 0),
                              usage.get("remaining"), usage.get("limit"))
             pg.mark_posts_run(u["id"], cursor)
@@ -197,7 +206,7 @@ def review_matches(pg: PG, user: dict, s: Settings) -> None:
     budget = min(limits["per_day"] - used, ai.MAX_PER_RUN)  # spread over the day's runs, and keep runs short
     if budget <= 0:
         return
-    jobs = pg.to_review(user["id"], budget * ai.PER_REQUEST)
+    jobs = pg.to_review(user["id"], budget * ai.PER_REQUEST, s.contact_only)
     pg.release()
     if not jobs:
         return
@@ -218,7 +227,7 @@ def review_matches(pg: PG, user: dict, s: Settings) -> None:
 
 def notify_user(pg: PG, user: dict, s: Settings, dry_run: bool) -> int:
     names, env = channels_for(user)
-    pending = pg.pending(user["id"], s.min_score, s.max_jobs_per_alert)
+    pending = pg.pending(user["id"], s.min_score, s.max_jobs_per_alert, s.contact_only)
     if not pending:
         return 0
     if not names and not dry_run:
@@ -288,17 +297,52 @@ def digest(dry_run: bool) -> None:
     since = datetime.now(timezone.utc) - timedelta(days=1)
     for u in pg.active_users():
         names, env = channels_for(u)
-        top = pg.recent_notified(u["id"], since, 10)
+        top = pg.recent_notified(u["id"], since, 10, u.get("job_focus") == "contact")
         emailed = pg.emailed_jobs(u["id"], since)
         extra = "\n".join([f"Emailed HR for {len(emailed)} job{'s' if len(emailed) > 1 else ''}:"] + emailed_lines(emailed)) if emailed else ""
         if (top or emailed) and (names or dry_run):
             send(top, names, env, "Daily digest — top jobs from the last 24h", dry_run=dry_run, summary=True, extra=extra)
 
 
+def fix_contacts(days: int = 14) -> None:
+    """One-off clean-up: (1) drop the junk addresses the HR-email filter now skips (e.g. accommodations@)
+    from stored jobs, (2) read the last `days` days' LinkedIn posts that have no contact in full."""
+    pg = PG(database_url())
+    cleaned = []
+    for r in pg.jobs_with_emails():
+        emails = ", ".join(find_emails(r["emails"].replace(",", " ")))
+        if emails != r["emails"]:
+            cleaned.append((r["id"], emails, r["phones"], None, None))
+    pg.set_contacts(cleaned)
+    pg.commit()
+    log.info("removed junk HR emails from %d job(s)", len(cleaned))
+
+    rows, users = pg.posts_without_contact(days), pg.active_users()
+    pg.release()
+    if not rows or not users:
+        return
+    # Tavily is only the fallback if LinkedIn blocks us: the first user with a Tavily key pays for it
+    key = next((u for u in users if u["search_provider"] == "tavily" and u["search_key"]), None)
+    s = settings_from_profile(key or users[0], {"SEARCH_PROVIDER": "tavily" if key else "",
+                                                "SEARCH_API_KEY": key["search_key"] if key else ""})
+    jobs = {r["id"]: Job(title=r["title"], company=r["company"], location=r["location"], url=r["url"],
+                         source="linkedin_post", description=r["description"], date_posted=r["date_posted"],
+                         is_remote=r["is_remote"]) for r in rows}
+    usage: dict = {}
+    found = read_full_posts(list(jobs.values()), s, usage, limit=len(jobs))
+    if key and usage.get("requests"):
+        pg.add_api_usage(key["id"], "tavily", usage["requests"], None, None)
+    pg.set_contacts([(job_id, ", ".join(j.emails), ", ".join(j.phones), j.description, j.location[:200] or None)
+                     for job_id, j in jobs.items() if j.emails or j.phones])
+    pg.commit()
+    log.info("read %d post(s) in full: %d now have an HR email or phone", len(jobs), found)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--dry-run", action="store_true", help="print alerts instead of sending")
     p.add_argument("--digest", action="store_true", help="send the daily digest")
+    p.add_argument("--fix-contacts", action="store_true", help="clean junk HR emails and re-read recent posts in full")
     p.add_argument("--import", dest="import_email", metavar="EMAIL",
                    help="one-time import of profile.yaml and data/jobs.db for this user")
     args = p.parse_args()
@@ -311,5 +355,7 @@ if __name__ == "__main__":
         import_user(args.import_email)
     elif args.digest:
         digest(args.dry_run)
+    elif args.fix_contacts:
+        fix_contacts()
     else:
         run(args.dry_run)
