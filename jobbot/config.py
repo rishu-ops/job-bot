@@ -63,6 +63,7 @@ class Settings:
     posts_phrases: list[str] = field(default_factory=list)  # empty = collectors.DEFAULT_POST_PHRASES
     posts_vars: dict[str, list[str]] = field(default_factory=dict)  # the user's own {placeholders}
     contact_only: bool = False  # "Only jobs with an HR contact": the rest are kept but never shown or sent
+    posts_sites: list[str] = field(default_factory=lambda: ["linkedin"])  # where to look for hiring posts
 
 
 # Job-site search settings shared by all users (one search serves everyone)
@@ -104,6 +105,7 @@ def settings_from_profile(p: dict, env: dict[str, str] | None = None) -> Setting
         posts_phrases=p.get("posts_phrases") or [],
         posts_vars={str(k): [str(v) for v in vs] for k, vs in (p.get("posts_vars") or {}).items() if isinstance(vs, list)},
         contact_only=p.get("job_focus") == "contact",
+        posts_sites=[x for x in (p.get("posts_sites") or ["linkedin"])] or ["linkedin"],
     )
 
 

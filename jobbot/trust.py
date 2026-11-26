@@ -7,7 +7,7 @@ everything else is still sent, but with a ⚠️ warning and a lower score.
 import re
 from datetime import date
 
-from .models import Job
+from .models import POST_SOURCES, Job
 
 # Real jobs never ask you to pay
 _SCAM = re.compile(
@@ -36,6 +36,7 @@ def check(job: Job, company_reposts: int = 0) -> tuple[str | None, list[str]]:
     flags = []
     if _AGENCY_NAME.search(job.company or "") or _AGENCY_TEXT.search(job.description):
         flags.append("Recruitment agency — the real company may be hidden")
+    # Recruiters on LinkedIn often use Gmail; on other sites and job boards it's worth a second look
     if any(_PERSONAL_MAIL.search(e) for e in job.emails) and job.source != "linkedin_post":
         flags.append("HR uses a personal email (Gmail/Yahoo) — check the company is real")
     if job.date_posted:
@@ -44,6 +45,6 @@ def check(job: Job, company_reposts: int = 0) -> tuple[str | None, list[str]]:
             flags.append(f"Old post — {age} days ago")
     if company_reposts >= 2:
         flags.append(f"This company has reposted jobs {company_reposts} times — may be a ghost job")
-    if job.source != "linkedin_post" and len(job.description) < 150:
+    if job.source not in POST_SOURCES and len(job.description) < 150:
         flags.append("Very little detail in the job post")
     return None, flags

@@ -12,7 +12,7 @@ type NavItem = { href: string; label: string; icon: IconName; section?: string }
 const NAV: NavItem[] = [
   { href: "/", label: "Overview", icon: "dashboard", section: "main" },
   { href: "/jobs", label: "Jobs", icon: "briefcase" },
-  { href: "/posts", label: "LinkedIn posts", icon: "megaphone" },
+  { href: "/posts", label: "Hiring posts", icon: "megaphone" },
   { href: "/profile", label: "Job profile", icon: "user", section: "settings" },
   { href: "/notifications", label: "Notifications", icon: "bell" },
   { href: "/email", label: "Email to HR", icon: "mail" },

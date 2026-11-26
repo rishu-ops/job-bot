@@ -20,8 +20,9 @@ from dotenv import load_dotenv
 
 from jobbot import ai, collectors, learn, semantic
 from jobbot import mailer
-from jobbot.collectors import (collect_shared, from_linkedin_posts, plan_posts, post_queries, posts_budget,
-                               read_full_posts)
+from jobbot.collectors import (SITES, collect_shared, from_posts, plan_posts, post_queries, posts_budget,
+                               read_full_posts, search_label)
+from jobbot.keypool import KeyPool
 from jobbot.config import ROOT, Role, Settings, settings_from_profile
 from jobbot.keys import decrypt
 from jobbot.models import Job, find_emails, find_phones
@@ -124,20 +125,23 @@ def run(dry_run: bool) -> None:
     if purged:
         log.info("removed %d job(s) older than a month", purged)
 
-    settings = {u["id"]: settings_from_profile(
-        u, {"SEARCH_PROVIDER": u["search_provider"] or "", "SEARCH_API_KEY": u["search_key"] or ""}) for u in users}
+    settings = {u["id"]: settings_from_profile(u) for u in users}
     boards = pg.company_boards()
     # Don't hold a connection through minutes of scraping: Neon drops it once the database goes idle
     pg.release()
     shared = collect_shared(merged_search(list(settings.values()), boards))
 
-    # LinkedIn posts: per user, on their own key and schedule
+    # Hiring posts: per user, on their own search keys and schedule
     posts: dict[str, list[Job]] = {}
     read: set[str] = set()  # posts opened in full this run (two users can find the same post)
     for u in users:
         s = settings[u["id"]]
-        if s.posts_enabled and u["search_keys"] and posts_due(u):
-            posts[u["id"]] = search_posts(pg, u, s, read)
+        if s.posts_enabled and u["has_search_key"] and posts_due(u):
+            try:
+                posts[u["id"]] = search_posts(pg, u, s, read)
+            except Exception:  # a post-search problem must never stop the jobs, scoring and alerts
+                log.exception("%s: post search failed", u["email"])
+                pg.release()
 
     # Shared pool: every job once, with all its links
     pool: dict[str, tuple[int, Job]] = {}
@@ -180,43 +184,40 @@ def run(dry_run: bool) -> None:
 
 
 def search_posts(pg: PG, user: dict, s: Settings, read: set[str]) -> list[Job]:
-    """This user's LinkedIn post searches for this run: the most useful ones (plan_posts), spread over their
-    search keys within each key's free plan. Posts new to us are read in full; each search's counts are saved.
+    """This user's hiring-post searches for this run: the most useful (site, phrase) searches (plan_posts),
+    run on their search keys in their order. A key that runs out hands over to the next one, mid-run
+    (keypool.py). Posts new to us are read in full; each search's counts are saved.
     `read`: posts already opened in full this run (by another user's searches)."""
-    keys = [(provider, key, posts_budget(s.posts_every_hours, pg.api_usage_this_month(user["id"], provider)))
-            for provider, key in user["search_keys"]]
+    keys = pg.search_keys(user["id"])
+    for k in keys:  # search_keys() put this month's use in .budget: turn it into this run's share
+        k.budget = posts_budget(s.posts_every_hours, k.budget)
+    pool = KeyPool(keys)
+    # phrase by phrase, each on every chosen site: new searches get tried on all sites early, not site after site
+    labels = {search_label(site, q): (site, q) for q in post_queries(s) for site in s.posts_sites if site in SITES}
     stats = pg.post_search_stats(user["id"])
     pg.release()
-    batch = plan_posts(post_queries(s), stats, sum(n for *_, n in keys))
+    batch = plan_posts(list(labels), stats, pool.budget)
     if not batch:
-        log.warning("%s: no LinkedIn post searches left this month", user["email"])
-        collectors.record("linkedin_post", error="monthly limit reached on every search key")
+        log.warning("%s: no post searches left (every key used up, off or over this month's plan)", user["email"])
+        collectors.record("linkedin_post", error="no search key left (used up, off or over the monthly plan)")
         return []
 
-    found, failed, start = [], set(), 0
-    for provider, key, n in keys:
-        part, start = batch[start:start + n], start + n
-        if not part:
-            continue
-        usage: dict = {}
-        found += from_linkedin_posts(s, part, usage, provider, key)
-        failed.update(usage.get("failed", []))
-        pg.add_api_usage(user["id"], provider, usage.get("requests", 0), usage.get("remaining"), usage.get("limit"))
+    found, ran, fresh = [], [], []
+    try:
+        found, ran = from_posts(s, [labels[b] for b in batch], pool)
+        # Posts new to us and without a contact in the short search snippet: read the whole post
+        fresh = [j for j in found if j.url not in read]
+        known = pg.known_urls([j.url for j in fresh]) if fresh else set()
         pg.release()
+        fresh = [j for j in fresh if j.url not in known]
+        read.update(j.url for j in fresh)
+        read_full_posts(fresh, s, pool)
+    finally:  # whatever happened, keep what the keys did (usage, used-up keys) for the next run
+        pg.save_key_run(user["id"], pool.keys)
+        pg.commit()
 
-    # Posts new to us and without a contact in the short search snippet: read the whole post
-    fresh = [j for j in found if j.url not in read]
-    known = pg.known_urls([j.url for j in fresh]) if fresh else set()
-    pg.release()
-    fresh = [j for j in fresh if j.url not in known]
-    read.update(j.url for j in fresh)
-    usage = {}
-    read_full_posts(fresh, s, usage)
-    if usage.get("requests"):  # Tavily's page reader, when LinkedIn blocked us
-        pg.add_api_usage(user["id"], "tavily", usage["requests"], None, None)
-
-    # per search: posts found, posts new to us, new posts with an HR contact (a failed search isn't counted)
-    counts = {q: [0, 0, 0] for q in batch if q not in failed}
+    # per search: posts found, posts new to us, new posts with an HR contact (only searches that really ran)
+    counts = {search_label(site, q): [0, 0, 0] for site, q in ran}
     new = {j.url for j in fresh}
     for j in found:
         if j.found_by in counts:
@@ -228,8 +229,11 @@ def search_posts(pg: PG, user: dict, s: Settings, read: set[str]) -> list[Job]:
     pg.mark_posts_run(user["id"], 0)
     pg.commit()
     best = sorted(((c[2], q) for q, c in counts.items() if c[2]), reverse=True)[:3]
-    log.info("%s: %d post searches, %d new posts, %d with a contact; best: %s", user["email"], len(batch), len(fresh),
-             sum(c[2] for c in counts.values()), ", ".join(f"'{q}' ({n})" for n, q in best) or "none")
+    switched = [k.name for k in pool.keys if k.out]
+    log.info("%s: %d of %d post searches ran, %d new posts, %d with a contact; best: %s%s", user["email"], len(ran),
+             len(batch), len(fresh), sum(c[2] for c in counts.values()),
+             ", ".join(f"'{q}' ({n})" for n, q in best) or "none",
+             f"; set aside: {', '.join(switched)}" if switched else "")
     return found
 
 
@@ -354,20 +358,25 @@ def fix_contacts(days: int = 14) -> None:
     log.info("removed junk HR emails from %d job(s)", len(cleaned))
 
     rows, users = pg.posts_without_contact(days), pg.active_users()
-    pg.release()
     if not rows or not users:
+        pg.release()
         return
-    # Tavily is only the fallback if LinkedIn blocks us: the first user with a Tavily key pays for it
-    key = next((u for u in users if u["search_provider"] == "tavily" and u["search_key"]), None)
-    s = settings_from_profile(key or users[0], {"SEARCH_PROVIDER": "tavily" if key else "",
-                                                "SEARCH_API_KEY": key["search_key"] if key else ""})
+    # Tavily's page reader is only the fallback if LinkedIn blocks us: the first user with Tavily keys pays for it
+    pool, owner = KeyPool([]), None
+    for u in users:
+        if keys := [k for k in pg.search_keys(u["id"]) if k.provider == "tavily"]:
+            pool, owner = KeyPool(keys), u["id"]
+            break
+    pg.release()
+    s = settings_from_profile(users[0])
     jobs = {r["id"]: Job(title=r["title"], company=r["company"], location=r["location"], url=r["url"],
                          source="linkedin_post", description=r["description"], date_posted=r["date_posted"],
                          is_remote=r["is_remote"]) for r in rows}
-    usage: dict = {}
-    found = read_full_posts(list(jobs.values()), s, usage, limit=len(jobs))
-    if key and usage.get("requests"):
-        pg.add_api_usage(key["id"], "tavily", usage["requests"], None, None)
+    try:
+        found = read_full_posts(list(jobs.values()), s, pool, limit=len(jobs))
+    finally:
+        if owner:
+            pg.save_key_run(owner, pool.keys)
     pg.set_contacts([(job_id, ", ".join(j.emails), ", ".join(j.phones), j.description, j.location[:200] or None)
                      for job_id, j in jobs.items() if j.emails or j.phones])
     pg.commit()

@@ -3,7 +3,7 @@ import { PageHeader } from "@/components/page-header";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import { jobRowSelect, myJobs, toJobRows } from "@/lib/data";
-import { newestFirst, postedAt } from "@/lib/posts";
+import { newestFirst, POST_SOURCES, postedAt } from "@/lib/posts";
 import { requireUser } from "@/lib/session";
 import type { PostVars, SearchStats } from "@/lib/posts";
 import type { Role } from "@/lib/types";
@@ -26,7 +26,7 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
   const win = WINDOWS.find((w) => w.key === sp.when) ?? WINDOWS[0];
   const page = Math.max(1, Number(sp.page) || 1);
 
-  const isPost = { links: { some: { source: "linkedin_post" } } } satisfies Prisma.JobWhereInput;
+  const isPost = { links: { some: { source: { in: POST_SOURCES } } } } satisfies Prisma.JobWhereInput;
   const mine = await myJobs(user.id);
   const where: Prisma.UserJobWhereInput = {
     ...mine,
@@ -42,7 +42,7 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
       select: {
         id: true,
         createdAt: true,
-        job: { select: { links: { where: { source: "linkedin_post" }, select: { url: true }, take: 1 } } },
+        job: { select: { datePosted: true, links: { where: { source: { in: POST_SOURCES } }, select: { url: true }, take: 1 } } },
       },
     }),
     db.userJob.count({ where: { ...mine, status: { not: "rejected" }, job: isPost } }),
@@ -52,7 +52,8 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
   ]);
 
   const timed = newestFirst(
-    light.map((r) => ({ id: r.id, at: (r.job.links[0] && postedAt(r.job.links[0].url)) || r.createdAt })),
+    // LinkedIn and X links hold the exact time; other posts have a day, or the time the bot found them
+    light.map((r) => ({ id: r.id, at: (r.job.links[0] && postedAt(r.job.links[0].url)) || r.job.datePosted || r.createdAt })),
     win.hours,
   );
   const pageIds = timed.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -74,18 +75,18 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
   return (
     <>
       <PageHeader
-        title="LinkedIn posts"
-        info="People and companies post “we're hiring” on LinkedIn instead of on job sites. The bot finds these posts with your search key and scores them like jobs. Contact the poster directly by email or phone when the post gives one."
-        description="“We're hiring” posts from LinkedIn that match your profile, newest first. Contact the poster directly."
+        title="Hiring posts"
+        info="People and companies post “we're hiring” on LinkedIn, X, Instagram, Telegram and Facebook instead of on job sites. The bot finds these posts with your search keys and scores them like jobs. Contact the poster directly by email or phone when the post gives one."
+        description="“We're hiring” posts that match your profile, newest first. Contact the poster directly."
         tabs={tabs({ matches: matchCount, filtered: filteredCount, active: filtered ? "filtered" : "matches" })}
       />
 
       {(!profile?.postsEnabled || !key) && (
         <p className="mb-5 rounded-md border border-accent/30 bg-accent-soft px-4 py-2.5 text-sm text-accent">
           {!key ? (
-            <>Add a free Tavily key under <Link href="/keys" className="underline">API keys</Link> to search LinkedIn posts.</>
+            <>Add a free Tavily key under <Link href="/keys" className="underline">API keys</Link> to search hiring posts.</>
           ) : (
-            <>LinkedIn posts are turned off. Turn them on under <Link href="/posts?tab=settings" className="underline">Search settings</Link>.</>
+            <>Hiring posts are turned off. Turn them on under <Link href="/posts?tab=settings" className="underline">Search settings</Link>.</>
           )}
         </p>
       )}
@@ -114,7 +115,7 @@ export default async function PostsPage({ searchParams }: PageProps<"/posts">) {
           ) : filtered ? (
             "Nothing filtered out."
           ) : (
-            "No LinkedIn posts yet. They appear after the next search run."
+            "No hiring posts yet. They appear after the next search run."
           )}
         </div>
       ) : (
@@ -142,14 +143,16 @@ const tabs = ({ matches, filtered, active }: { matches?: number; filtered?: numb
   { href: "/posts?tab=settings", label: "Search settings", icon: "sliders" as const, active: active === "settings" },
 ];
 
-/** The "Search settings" tab: whether and how to search LinkedIn posts. */
+/** The "Search settings" tab: whether, where and how to search for hiring posts. */
 async function PostSettings({ userId }: { userId: string }) {
   const monthStart = new Date(new Date().toISOString().slice(0, 7) + "-01");
   const [profile, used, keys, searches] = await Promise.all([
     db.profile.findUnique({ where: { userId } }),
     // searches the post-search keys (Tavily, Brave) really made this month
     db.apiUsage.aggregate({ where: { userId, day: { gte: monthStart }, provider: { in: ["tavily", "brave"] } }, _sum: { requests: true } }),
-    db.apiKey.count({ where: { userId, provider: { in: ["tavily", "brave"] } } }),
+    // keys the bot can use now (on, and not set aside as used up)
+    db.apiKey.count({ where: { userId, provider: { in: ["tavily", "brave"] }, enabled: true,
+      OR: [{ exhaustedUntil: null }, { exhaustedUntil: { lte: new Date() } }] } }),
     db.postSearch.findMany({ where: { userId }, select: { query: true, runs: true, fresh: true, contacts: true, lastRunAt: true } }),
   ]);
   const stats: SearchStats = Object.fromEntries(
@@ -157,7 +160,7 @@ async function PostSettings({ userId }: { userId: string }) {
   );
   return (
     <>
-      <PageHeader title="LinkedIn posts" description="Whether to search for “we're hiring” posts, and what to search for."
+      <PageHeader title="Hiring posts" description="Whether to search for “we're hiring” posts, and what to search for."
         tabs={tabs({ active: "settings" })} />
       <div className="max-w-5xl">
         {profile ? (

@@ -56,7 +56,7 @@ journalctl --user -u job-radar-web -f                 # website logs
 - **Dashboard** — matches this week, applied/interview counts, jobs found per day, top matches, site health
 - **Jobs** — every match with score, HR email/phone, ⚠️ warnings and apply links; set
   Applied / Interview / Offer / Not interested
-- **LinkedIn posts** — “we're hiring” posts that match, newest first: who posted, when, the post text,
+- **Hiring posts** — “we're hiring” posts from LinkedIn, X, Instagram, Telegram and Facebook (pick under Search settings) that match, newest first: who posted, when, the post text,
   HR email/phone, a link to the post and *Email HR with my resume*; filter to the last 24 hours / 3 days / week
 - **Job profile** — *what to find*: **only jobs with an HR contact** (email or phone; the rest are hidden
   everywhere and never sent) or **all jobs**; job types (main one, freshers-only), cities, skills, experience, skip words,
@@ -67,8 +67,10 @@ journalctl --user -u job-radar-web -f                 # website logs
   *Email HR with my resume* button on the Jobs page (edit the email before sending; sending marks it Applied).
   Optional **auto-send**: after each search the worker emails HR for new matches above a score, with no ⚠️
   warnings, up to a daily limit and at most once a month per HR address
-- **API keys & usage** — Tavily (free, no card) and/or Brave key for LinkedIn posts (checked, then stored encrypted; with both,
-  the bot uses both free plans), searches this month vs the free limit, which job sites are working or blocked
+- **API keys & usage** — any number of Tavily / Brave search keys (also several from one provider, e.g. different
+  accounts; checked, then stored encrypted). The bot uses them top to bottom; a key the provider says is used up is
+  set aside for a day and the same search moves to the next key, so a key running out mid-run loses nothing
+  (`jobbot/keypool.py`). Turn keys on/off and reorder them; searches per key this month; which job sites work
 
 ## How matching works
 

@@ -11,7 +11,7 @@ import { PostSearches } from "./post-searches";
 
 /** LinkedIn post search settings: on/off, placeholders, phrases, how often. */
 export function PostSettingsForm({ initial, roles, cities, profile, usedThisMonth, keys, stats }: {
-  initial: { postsEnabled: boolean; postsPhrases: string[]; postsAreas: string[]; postsVars: PostVars; postsEveryHours: number };
+  initial: { postsEnabled: boolean; postsPhrases: string[]; postsAreas: string[]; postsVars: PostVars; postsEveryHours: number; postsSites: string[] };
   /** the job types and cities from the job profile */
   roles: string[];
   cities: string[];
@@ -26,15 +26,15 @@ export function PostSettingsForm({ initial, roles, cities, profile, usedThisMont
 
   return (
     <form action={action} {...formProps}>
-      <Section id="posts-on" title="Search LinkedIn posts"
+      <Section id="posts-on" title="Search hiring posts"
         footer={<>Uses your own free search key, from <Link href="/keys" className="text-text underline">API keys &amp; usage</Link>.</>}>
         <Switch name="postsEnabled" defaultChecked={initial.postsEnabled} label="Find “we're hiring” posts"
-          description="Posts from the past week that match your job types, with the poster's email or phone when given."
+          description="Posts from the past week on LinkedIn and the other sites you pick, with the poster's email or phone when given."
           info="Many companies post “we're hiring” on LinkedIn instead of on job sites. The bot searches for these posts with your free Tavily or Brave key (both, if you save both) and scores them like jobs, so you can contact the poster directly." />
       </Section>
       <PostSearches phrases={initial.postsPhrases} areas={initial.postsAreas} vars={initial.postsVars}
         everyHours={initial.postsEveryHours} roles={roles} cities={cities} help={<KeywordHelp profile={profile} />} usedThisMonth={usedThisMonth}
-        keys={keys} stats={stats} />
+        keys={keys} stats={stats} sites={initial.postsSites} />
       <SaveBar pending={pending} count={count} savedTick={savedTick} state={state} />
     </form>
   );

@@ -9,6 +9,7 @@ import { Icon } from "@/components/icons";
 import { Notice, StatStrip } from "@/components/ui";
 import { db } from "@/lib/db";
 import { daysAgo, jobRowSelect, matchesPerDay, myJobs, sourceHealth, toJobRows } from "@/lib/data";
+import { POST_SOURCES } from "@/lib/posts";
 import { getSetup } from "@/lib/setup";
 import { requireUser } from "@/lib/session";
 import { AI_PROVIDERS } from "@/lib/ai";
@@ -49,7 +50,7 @@ export default async function DashboardPage() {
     }),
     matchesPerDay(mine),
     sourceHealth(),
-    db.userJob.count({ where: { ...matched, createdAt: { gte: weekAgo }, job: { links: { some: { source: "linkedin_post" } } } } }),
+    db.userJob.count({ where: { ...matched, createdAt: { gte: weekAgo }, job: { links: { some: { source: { in: POST_SOURCES } } } } } }),
     getSetup(user.id),
     // the week's 10 best matches, to see how many were right (thumbs up or acted on)
     db.userJob.findMany({
@@ -57,7 +58,7 @@ export default async function DashboardPage() {
       orderBy: { score: "desc" }, take: 10, select: { feedback: true, status: true },
     }),
     db.mailSettings.findUnique({ where: { userId: user.id }, select: { fromEmail: true, passwordEncrypted: true, autoSend: true, autoMinScore: true } }),
-    db.apiKey.findMany({ where: { userId: user.id }, select: { provider: true, last4: true, model: true, createdAt: true } }),
+    db.apiKey.findMany({ where: { userId: user.id }, orderBy: [{ priority: "asc" }, { id: "asc" }], select: { provider: true, last4: true, model: true, createdAt: true, enabled: true } }),
     db.apiUsage.groupBy({ by: ["provider"], where: { userId: user.id, day: { gte: monthStart } }, _sum: { requests: true } }),
   ]);
   const rated = weekTop.filter((j) => j.feedback || ["applied", "interview", "offer", "not_interested"].includes(j.status));
@@ -69,8 +70,8 @@ export default async function DashboardPage() {
   const main = roles.find((r) => r.main) ?? roles[0];
   const cities = (profile?.locations ?? []).filter((c) => c.toLowerCase() !== "remote");
   const remote = (profile?.locations ?? []).some((c) => c.toLowerCase() === "remote");
-  const searchKeys = keys.filter((k) => k.provider === "tavily" || k.provider === "brave");
-  const searchKey = searchKeys.find((k) => k.provider === "tavily") ?? searchKeys[0];
+  const searchKeys = keys.filter((k) => (k.provider === "tavily" || k.provider === "brave") && k.enabled);
+  const searchKey = searchKeys[0];
   const aiKey = keys.filter((k) => k.model && AI_PROVIDERS.some((p) => p.id === k.provider)).sort((a, b) => +b.createdAt - +a.createdAt)[0];
   const used = (p?: string) => usage.find((u) => u.provider === p)?._sum.requests ?? 0;
   const mailbox = !!mail?.fromEmail && !!mail.passwordEncrypted;
@@ -118,7 +119,7 @@ export default async function DashboardPage() {
           <Panel className="mt-6" title="Matching jobs per day"
             info="How many new matches each search day brought, for the last 14 days. The busiest day is in green and labelled."
             action={<span className="text-xs text-muted">
-              Last 14 days · <Link href="/posts" className="text-text hover:underline">{postsThisWeek} from LinkedIn posts</Link> this week
+              Last 14 days · <Link href="/posts" className="text-text hover:underline">{postsThisWeek} from hiring posts</Link> this week
             </span>}>
             <DailyBars title="Matching jobs found per day" data={perDay} />
           </Panel>
@@ -147,9 +148,9 @@ export default async function DashboardPage() {
             { label: "Auto-send", value: mailbox && mail?.autoSend ? `On · ${mail.autoMinScore}%+` : "Off", href: "/email?tab=auto", dim: !(mailbox && mail?.autoSend) },
           ]} />
           <DetailGroup title="Keys & usage" note={`Since ${monthName}`} rows={[
-            { label: searchKeys.length > 1 ? "Search keys" : "Search key", value: searchKeys.length > 1 ? "Tavily + Brave" : searchKey ? `${searchKey.provider === "tavily" ? "Tavily" : "Brave"} ••••${searchKey.last4}` : "None yet", href: "/keys", dim: !searchKey },
-            { label: "Post searches", value: searchKey ? `${searchKeys.reduce((n, k) => n + used(k.provider), 0).toLocaleString()} of ${(searchKeys.length * 1000).toLocaleString()}` : "—", href: "/keys?tab=usage", dim: !searchKey },
-            { label: "LinkedIn posts", value: profile?.postsEnabled && searchKey ? "On" : "Off", href: "/posts?tab=settings", dim: !(profile?.postsEnabled && searchKey) },
+            { label: searchKeys.length > 1 ? "Search keys" : "Search key", value: searchKeys.length > 1 ? `${searchKeys.length} keys` : searchKey ? `${searchKey.provider === "tavily" ? "Tavily" : "Brave"} ••••${searchKey.last4}` : "None yet", href: "/keys", dim: !searchKey },
+            { label: "Post searches", value: searchKey ? `${(used("tavily") + used("brave")).toLocaleString()} of ${(searchKeys.length * 1000).toLocaleString()}` : "—", href: "/keys?tab=usage", dim: !searchKey },
+            { label: "Hiring posts", value: profile?.postsEnabled && searchKey ? "On" : "Off", href: "/posts?tab=settings", dim: !(profile?.postsEnabled && searchKey) },
             { label: "AI review", value: aiKey ? `${AI_PROVIDERS.find((p) => p.id === aiKey.provider)?.name} · ${used(aiKey.provider)} requests` : "Off", href: "/keys?tab=ai", dim: !aiKey },
           ]} />
         </DetailRail>

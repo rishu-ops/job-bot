@@ -26,6 +26,10 @@ export const SOURCE_NAMES: Record<string, string> = {
   lever: "Company site",
   ashby: "Company site",
   linkedin_post: "LinkedIn post",
+  x_post: "X post",
+  instagram_post: "Instagram post",
+  telegram_post: "Telegram post",
+  facebook_post: "Facebook post",
 };
 
 /** Tabs on the Jobs page (also listed under Jobs in the sidebar). */

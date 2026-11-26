@@ -9,6 +9,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from .models import Job
+from .keypool import RETRY_AFTER, SearchKey
 from .keys import decrypt
 
 log = logging.getLogger("jobbot.db")
@@ -68,16 +69,9 @@ class PG:
         for u in users:
             u["channels"] = self.q(
                 "SELECT type, config FROM notification_channels WHERE user_id = %s AND enabled", u["id"])
-            # Search keys for LinkedIn posts, Tavily first (it also reads posts LinkedIn won't show us).
-            # With both, the user gets both free plans' searches.
-            u["search_keys"] = []
-            for k in self.q("""SELECT provider, encrypted FROM api_keys WHERE user_id = %s
-                               AND provider IN ('tavily', 'brave') ORDER BY provider = 'tavily' DESC""", u["id"]):
-                try:
-                    u["search_keys"].append((k["provider"], decrypt(k["encrypted"])))
-                except Exception as e:  # wrong ENCRYPTION_KEY etc. — skip this key, keep the rest working
-                    log.error("can't decrypt %s key for %s: %s", k["provider"], u["email"], e)
-            u["search_provider"], u["search_key"] = u["search_keys"][0] if u["search_keys"] else (None, None)
+            # Search keys for hiring posts: loaded with search_keys() when the user's posts are due
+            u["has_search_key"] = bool(self.q(
+                "SELECT 1 FROM api_keys WHERE user_id = %s AND provider IN ('tavily', 'brave') AND enabled LIMIT 1", u["id"]))
             # Optional AI key for reviewing matches (jobbot/ai.py): the one saved last
             ai = self.q("""SELECT provider, encrypted, model FROM api_keys WHERE user_id = %s AND model IS NOT NULL
                            AND provider IN ('groq', 'gemini', 'openrouter', 'openai', 'anthropic')
@@ -95,6 +89,50 @@ class PG:
         for b in self.q("SELECT ats, slug, name FROM company_boards WHERE enabled"):
             boards.setdefault(b["ats"], {})[b["name"]] = b["slug"]
         return boards
+
+    def search_keys(self, user_id: str) -> list[SearchKey]:
+        """The user's search keys that are on, in their order, skipping ones set aside (used up or rejected)
+        until their retry time. `budget` holds this month's searches so far; the caller turns it into this
+        run's budget."""
+        keys = []
+        for k in self.q("""
+                SELECT k.id, k.provider, k.encrypted, k.label, k.last4,
+                       COALESCE((SELECT SUM(requests) FROM key_usage u WHERE u.key_id = k.id AND u.day >= %s), 0) AS used
+                FROM api_keys k
+                WHERE k.user_id = %s AND k.provider IN ('tavily', 'brave') AND k.enabled
+                  AND (k.exhausted_until IS NULL OR k.exhausted_until <= %s)
+                ORDER BY k.priority, k.id""", _now().date().replace(day=1), user_id, _now()):
+            try:
+                secret = decrypt(k["encrypted"])
+            except Exception as e:  # wrong ENCRYPTION_KEY etc. — skip this key, keep the rest working
+                log.error("can't decrypt search key %s: %s", k["id"], e)
+                continue
+            keys.append(SearchKey(id=k["id"], provider=k["provider"], secret=secret, label=k["label"],
+                                  last4=k["last4"], budget=int(k["used"])))
+        return keys
+
+    def save_key_run(self, user_id: str, keys: list[SearchKey]) -> None:
+        """What each key did this run: its searches (per key and per provider, for the usage pages), and
+        keys that ran out or were rejected are set aside until RETRY_AFTER from now."""
+        today, now = _now().date(), _now()
+        with self.conn.cursor() as cur:
+            for k in keys:
+                used = k.requests + k.credits
+                if used:
+                    cur.execute("""INSERT INTO key_usage (key_id, day, requests) VALUES (%s, %s, %s)
+                                   ON CONFLICT (key_id, day) DO UPDATE SET requests = key_usage.requests + EXCLUDED.requests""",
+                                (k.id, today, used))
+                if k.out:
+                    cur.execute("""UPDATE api_keys SET exhausted_until = %s, last_error = %s, last_error_at = %s
+                                   WHERE id = %s""", (now + RETRY_AFTER, k.out, now, k.id))
+                elif used:
+                    cur.execute("""UPDATE api_keys SET last_used_at = %s, exhausted_until = NULL, last_error = NULL
+                                   WHERE id = %s""", (now, k.id))
+        for provider in {k.provider for k in keys}:
+            n = sum(k.requests + k.credits for k in keys if k.provider == provider)
+            last = next((k for k in reversed(keys) if k.provider == provider and k.remaining), None)
+            if n:
+                self.add_api_usage(user_id, provider, n, last.remaining if last else None, last.limit if last else None)
 
     def post_search_stats(self, user_id: str) -> dict[str, dict]:
         """Lowercased search -> {runs, found, fresh, contacts, last_run_at}: how each LinkedIn post search did."""
@@ -140,8 +178,9 @@ class PG:
               last_remaining = COALESCE(EXCLUDED.last_remaining, api_usage.last_remaining),
               last_limit = COALESCE(EXCLUDED.last_limit, api_usage.last_limit)""",
             user_id, provider, _now().date(), requests, remaining, limit)
-        self.q("UPDATE api_keys SET last_used_at = %s WHERE user_id = %s AND provider = %s",
-               _now(), user_id, provider)
+        if provider not in ("tavily", "brave"):  # search keys are marked one by one in save_key_run
+            self.q("UPDATE api_keys SET last_used_at = %s WHERE user_id = %s AND provider = %s",
+                   _now(), user_id, provider)
 
     # ------------------------------------------------------------ shared job pool
 

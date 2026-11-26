@@ -109,6 +109,8 @@ model Profile {
   postsLastRunAt   DateTime? @map("posts_last_run_at")
   /// where the next run continues when the phrases make more searches than fit in a day
   postsCursor      Int       @default(0) @map("posts_cursor")
+  /// where to look for hiring posts: linkedin, x, instagram, telegram, facebook (jobbot/collectors.py SITES)
+  postsSites       String[]  @default(["linkedin"]) @map("posts_sites")
   paused           Boolean   @default(false)
   // "contact": only jobs with an HR email or phone are shown and sent; "all": every match
   jobFocus         String    @default("all") @map("job_focus")
@@ -187,9 +189,30 @@ model ApiKey {
   model      String?
   createdAt  DateTime  @default(now()) @map("created_at")
   lastUsedAt DateTime? @map("last_used_at")
+  // Search keys (Tavily, Brave): a user may save several per provider, e.g. from different accounts.
+  // The bot uses the enabled ones in `priority` order and moves on when one runs out (jobbot/keypool.py).
+  label          String    @default("")
+  enabled        Boolean   @default(true)
+  priority       Int       @default(0)
+  /// the provider said this key is used up (or rejected it): skipped until then, then tried again
+  exhaustedUntil DateTime? @map("exhausted_until")
+  lastError      String?   @map("last_error")
+  lastErrorAt    DateTime? @map("last_error_at")
+  usage          KeyUsage[]
 
-  @@unique([userId, provider])
+  @@index([userId, provider])
   @@map("api_keys")
+}
+
+/// Searches made with one key, per day (each free plan has its own monthly limit).
+model KeyUsage {
+  keyId    Int      @map("key_id")
+  key      ApiKey   @relation(fields: [keyId], references: [id], onDelete: Cascade)
+  day      DateTime @db.Date
+  requests Int      @default(0)
+
+  @@id([keyId, day])
+  @@map("key_usage")
 }
 
 /// Requests made with a user's API key, per day (written by the worker).

@@ -2,12 +2,14 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
-import { encrypt } from "@/lib/crypto";
+import { decrypt, encrypt } from "@/lib/crypto";
 import { db } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 
 export type KeyState = { ok?: boolean; error?: string };
 type Provider = "tavily" | "brave";
+/** Search keys a user may save in all (several per provider, e.g. from different accounts). */
+const MAX_SEARCH_KEYS = 10;
 
 /** One cheap real request to see if the key works. Returns an error message, or null if OK. */
 async function checkKey(provider: Provider, key: string): Promise<string | null> {
@@ -32,36 +34,93 @@ async function checkKey(provider: Provider, key: string): Promise<string | null>
   }
 }
 
+/** Add a search key. A user can add several, also several from one provider (e.g. two Tavily accounts);
+ *  a new key goes to the end of the list, so it's used after the ones already there. */
 export async function saveKey(_prev: KeyState, form: FormData): Promise<KeyState> {
   const user = await requireUser();
   const provider = form.get("provider") as Provider;
   if (provider !== "tavily" && provider !== "brave") return { error: "Unknown provider." };
   const key = String(form.get("key") ?? "").trim();
+  const label = String(form.get("label") ?? "").trim().slice(0, 40);
   if (key.length < 10 || key.length > 200) return { error: "That doesn't look like an API key." };
+
+  const saved = await db.apiKey.findMany({ where: { userId: user.id, provider: { in: ["tavily", "brave"] } } });
+  if (saved.length >= MAX_SEARCH_KEYS) return { error: `You can save up to ${MAX_SEARCH_KEYS} search keys. Remove one first.` };
+  if (saved.some((k) => k.provider === provider && k.last4 === key.slice(-4) && safeDecrypt(k.encrypted) === key)) {
+    return { error: "This key is saved already." };
+  }
 
   const problem = await checkKey(provider, key);
   if (problem) return { error: problem };
 
-  const data = { encrypted: encrypt(key), last4: key.slice(-4), createdAt: new Date() };
-  await db.apiKey.upsert({
-    where: { userId_provider: { userId: user.id, provider } },
-    create: { userId: user.id, provider, ...data },
-    update: data,
+  const created = await db.apiKey.create({
+    data: {
+      userId: user.id, provider, label, encrypted: encrypt(key), last4: key.slice(-4),
+      priority: Math.max(-1, ...saved.map((k) => k.priority)) + 1,
+    },
   });
   // the check itself used one search
   const day = new Date(new Date().toISOString().slice(0, 10));
-  await db.apiUsage.upsert({
-    where: { userId_provider_day: { userId: user.id, provider, day } },
-    create: { userId: user.id, provider, day, requests: 1 },
-    update: { requests: { increment: 1 } },
-  });
+  await Promise.all([
+    db.keyUsage.create({ data: { keyId: created.id, day, requests: 1 } }),
+    db.apiUsage.upsert({
+      where: { userId_provider_day: { userId: user.id, provider, day } },
+      create: { userId: user.id, provider, day, requests: 1 },
+      update: { requests: { increment: 1 } },
+    }),
+  ]);
   revalidatePath("/keys");
   return { ok: true };
 }
 
+function safeDecrypt(value: string): string | null {
+  try {
+    return decrypt(value);
+  } catch {
+    return null;
+  }
+}
+
+/** Remove a key: a search key by its id, an AI key by its provider (one per provider). */
 export async function deleteKey(form: FormData) {
   const user = await requireUser();
-  await db.apiKey.deleteMany({ where: { userId: user.id, provider: String(form.get("provider")) } });
+  const id = Number(form.get("id"));
+  await db.apiKey.deleteMany({
+    where: id ? { userId: user.id, id } : { userId: user.id, provider: String(form.get("provider")) },
+  });
+  revalidatePath("/keys");
+}
+
+/** Use this search key or not. */
+export async function toggleKey(form: FormData) {
+  const user = await requireUser();
+  const key = await db.apiKey.findFirst({ where: { userId: user.id, id: Number(form.get("id")) } });
+  if (key) await db.apiKey.update({ where: { id: key.id }, data: { enabled: !key.enabled } });
+  revalidatePath("/keys");
+}
+
+/** Move a search key up or down: the bot uses them from the top. */
+export async function moveKey(form: FormData) {
+  const user = await requireUser();
+  const keys = await db.apiKey.findMany({
+    where: { userId: user.id, provider: { in: ["tavily", "brave"] } },
+    orderBy: [{ priority: "asc" }, { id: "asc" }],
+  });
+  const i = keys.findIndex((k) => k.id === Number(form.get("id")));
+  const j = i + (form.get("dir") === "up" ? -1 : 1);
+  if (i < 0 || j < 0 || j >= keys.length) return;
+  [keys[i], keys[j]] = [keys[j], keys[i]];
+  await db.$transaction(keys.map((k, n) => db.apiKey.update({ where: { id: k.id }, data: { priority: n } })));
+  revalidatePath("/keys");
+}
+
+/** A key the bot set aside (used up or rejected): try it again on the next run instead of waiting a day. */
+export async function retryKey(form: FormData) {
+  const user = await requireUser();
+  await db.apiKey.updateMany({
+    where: { userId: user.id, id: Number(form.get("id")) },
+    data: { exhaustedUntil: null, lastError: null },
+  });
   revalidatePath("/keys");
 }
 
@@ -144,12 +203,11 @@ export async function saveAiKey(_prev: AiKeyState, form: FormData): Promise<AiKe
   }
   if (!model) return { error: "This key works, but none of its models suit job matching. Try another provider." };
 
+  // one AI key per provider: replace the saved one
   const data = { encrypted: encrypt(key), last4: key.slice(-4), model, createdAt: new Date() };
-  await db.apiKey.upsert({
-    where: { userId_provider: { userId: user.id, provider } },
-    create: { userId: user.id, provider, ...data },
-    update: data,
-  });
+  const saved = await db.apiKey.findFirst({ where: { userId: user.id, provider } });
+  if (saved) await db.apiKey.update({ where: { id: saved.id }, data });
+  else await db.apiKey.create({ data: { userId: user.id, provider, ...data } });
   revalidatePath("/keys");
   return { ok: true, model };
 }

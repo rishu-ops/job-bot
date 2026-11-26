@@ -6,14 +6,14 @@ import { EmailComposer } from "@/components/email-composer";
 import { Icon } from "@/components/icons";
 import { scoreClass, type JobRow } from "@/components/job-table";
 import { StatusSelect } from "@/components/status-select";
-import { timeAgo } from "@/lib/posts";
+import { timeAgo, POST_SITES, POST_SOURCES } from "@/lib/posts";
 
 type Post = JobRow & { postedAt: string };
 
 const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 const whatsappLink = (phone: string) => `https://wa.me/91${phone.replace(/\D/g, "").slice(-10)}`;
 
-/** LinkedIn hiring posts as cards: who posted, when, the post text, HR contacts and what to do next. */
+/** Hiring posts as cards: who posted, where and when, the post text, HR contacts and what to do next. */
 export function PostList({ posts, filtered }: { posts: Post[]; filtered: boolean }) {
   return (
     <ul className="space-y-3">
@@ -25,8 +25,12 @@ export function PostList({ posts, filtered }: { posts: Post[]; filtered: boolean
 function PostCard({ post, filtered }: { post: Post; filtered: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const j = post.job;
-  const poster = j.company.replace(/\s*\(LinkedIn post\)$/, "").replace(/^LinkedIn post$/, "") || "LinkedIn member";
-  const url = j.links.find((l) => l.source === "linkedin_post")?.url ?? j.links[0]?.url;
+  const link = j.links.find((l) => POST_SOURCES.includes(l.source)) ?? j.links[0];
+  const site = POST_SITES.find((s) => s.source === link?.source) ?? POST_SITES[0];
+  const siteName = site.id === "x" ? "X" : site.name;
+  // "Acme HR (Instagram post)" -> "Acme HR"
+  const poster = j.company.replace(/\s*\((?:LinkedIn|X|Instagram|Telegram|Facebook) post\)$/, "").replace(/^\w+ post$/, "") || `${siteName} member`;
+  const url = link?.url;
   // the search snippet: the post's first line, then its text (the "Tags:" line is for matching only)
   const lines = (j.description ?? "").replace(/\nTags: [\s\S]*$/, "").trim().split("\n");
   // the first line is often the title again
@@ -107,7 +111,7 @@ function PostCard({ post, filtered }: { post: Post; filtered: boolean }) {
       <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-3">
         {url && (
           <a href={url} target="_blank" rel="noreferrer" className="btn-primary px-3 py-1.5 text-xs">
-            Open post on LinkedIn
+            Open post on {siteName}
             <Icon name="external" className="h-3.5 w-3.5" />
           </a>
         )}

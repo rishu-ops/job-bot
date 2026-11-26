@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .config import ROOT, Role, Settings
-from .models import Job
+from .models import POST_SOURCES, Job
 
 log = logging.getLogger("jobbot.score")
 
@@ -187,7 +187,7 @@ def _skill_score(job: Job, s: Settings) -> tuple[float, list[str]]:
     matched = [sk.split("|")[0] for sk in s.skills if any(_has(a.strip(), text) for a in sk.split("|"))]
     # No description, or a LinkedIn post (search engines only give a short preview):
     # don't punish missing skills, just reward the ones mentioned
-    if not job.description or job.source == "linkedin_post":
+    if not job.description or job.source in POST_SOURCES:
         return 20 + 20 * min(len(matched), 2) / 2, matched
     return 40 * min(len(matched) / min(len(s.skills), 6), 1.0), matched
 

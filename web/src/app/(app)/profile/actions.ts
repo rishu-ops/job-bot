@@ -97,6 +97,11 @@ export async function saveAlerts(_prev: SaveState, form: FormData): Promise<Save
 const PostSettingsInput = ProfileInput.pick({ postsAreas: true, postsPhrases: true, postsVars: true }).extend({
   postsEveryHours: z.coerce.number().int().min(6).max(168),
   postsEnabled: z.literal("on").optional(),
+  postsSites: z
+    .string()
+    .transform((s) => JSON.parse(s || "[]"))
+    .pipe(z.array(z.enum(["linkedin", "x", "instagram", "telegram", "facebook"])).min(1, "Pick at least one site to search"))
+    .optional(),
 });
 
 /** LinkedIn post search settings (LinkedIn posts page). */
@@ -113,6 +118,7 @@ export async function savePostSettings(_prev: SaveState, form: FormData): Promis
       ...(p.postsAreas && { postsAreas: p.postsAreas }),
       ...(p.postsPhrases && { postsPhrases: [...new Set(p.postsPhrases)] }),
       ...(p.postsVars && { postsVars: p.postsVars }),
+      ...(p.postsSites && { postsSites: [...new Set(p.postsSites)] }),
     },
   });
   if (!count) return { error: "Set up your job profile first." };

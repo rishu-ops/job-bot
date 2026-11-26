@@ -13,7 +13,9 @@ log = logging.getLogger("jobbot.notify")
 
 SOURCE_NAMES = {"linkedin": "LinkedIn", "indeed": "Indeed", "naukri": "Naukri", "glassdoor": "Glassdoor",
                 "google": "Google Jobs", "greenhouse": "Company site", "lever": "Company site",
-                "ashby": "Company site", "linkedin_post": "LinkedIn post"}
+                "ashby": "Company site", "linkedin_post": "LinkedIn post",
+                "x_post": "X post", "instagram_post": "Instagram post", "telegram_post": "Telegram post",
+                "facebook_post": "Facebook post"}
 
 
 # The website, for the Interested / Not for me buttons (they call its /api/job-feedback)

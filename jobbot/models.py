@@ -15,10 +15,14 @@ _NOT_HR = re.compile(r"\.(png|jpe?g|gif|webp|svg)$|noreply|no-reply|donotreply|e
 # Addresses big company pages print that aren't a recruiter: "reasonableaccommodations@", "privacy@" ...
 # Long words match the start ("privacy.office@"); short ones only the whole name, so priya@ / irfan@ stay.
 _NOT_HR_BOX = re.compile(
-    r"^(?:[a-z.\-]*(?:accommodat|accessib)[a-z.\-]*|(?:privacy|compliance|whistle|grievance|unsubscribe)[a-z.\-]*|"
+    r"^(?:[a-z.\-]*(?:accommodat|accessib)[a-z.\-]*|(?:privacy|compliance|whistle|grievance|complaint|unsubscribe)[a-z.\-]*|"
     r"data\.?protection|postmaster|webmaster|dpo|gdpr|legal|ethics|security|abuse|support|help|helpdesk|"
     r"customer\.?care|billing|invoices?|accounts|press|media|pr|marketing|sales|partners?|investors?|ir|feedback)@",
     re.I)
+
+
+# Hiring posts found through the search keys (collectors.SITES): short, informal, scored a little differently
+POST_SOURCES = {"linkedin_post", "x_post", "instagram_post", "telegram_post", "facebook_post"}
 
 
 def find_emails(text: str) -> list[str]:
@@ -49,7 +53,7 @@ class Job:
     company: str
     location: str
     url: str
-    source: str  # linkedin / indeed / naukri / glassdoor / greenhouse / lever / ashby / linkedin_post
+    source: str  # linkedin / indeed / naukri / glassdoor / greenhouse / lever / ashby, or one of POST_SOURCES
     description: str = ""
     salary: str = ""
     date_posted: date | None = None

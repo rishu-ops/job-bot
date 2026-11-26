@@ -20,8 +20,10 @@ export type ProviderInfo = {
 };
 
 /** Choose a provider, follow its steps, paste the key. The key is checked with one real search before it's saved. */
-export function KeySetup({ providers, initial, onCancel, save = saveKey, providerInfo }: {
+export function KeySetup({ providers, initial, onCancel, save = saveKey, providerInfo, withLabel }: {
   providers: ProviderInfo[];
+  /** ask for an optional name, to tell several keys apart */
+  withLabel?: boolean;
   initial?: ProviderInfo["id"];
   /** shown as a Cancel button when replacing a saved key */
   onCancel?: () => void;
@@ -68,6 +70,13 @@ export function KeySetup({ providers, initial, onCancel, save = saveKey, provide
           </a>
         </li>
       </ol>
+
+      {withLabel && (
+        <div className="sm:w-72">
+          <label htmlFor="label" className="label">Name <span className="font-normal text-muted">(optional)</span></label>
+          <input id="label" name="label" maxLength={40} placeholder={`e.g. ${p.name} – work account`} className="input" />
+        </div>
+      )}
 
       <div>
         <div className="label flex items-center"><label htmlFor="key">Paste your key</label>

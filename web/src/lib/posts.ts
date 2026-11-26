@@ -60,13 +60,31 @@ export function postsPlan(searches: number, everyHours: number, keys = 1) {
   return { perRun, runsPerDay, revisitHours, perMonth: Math.round(perRun * runsPerDay * 30) };
 }
 
+/** Where hiring posts are looked for (jobbot/collectors.py SITES). The notes come from a test of 5 searches
+ *  per site: India developer hiring posts found, and how many gave an HR email or phone. */
+export const POST_SITES = [
+  { id: "linkedin", name: "LinkedIn", source: "linkedin_post", note: "The best by far: about half the posts give an HR email or phone." },
+  { id: "x", name: "X (Twitter)", source: "x_post", note: "Many hiring posts, but few give an email; most link to a form." },
+  { id: "instagram", name: "Instagram", source: "instagram_post", note: "Some company posts with a careers email; many say “DM us”." },
+  { id: "telegram", name: "Telegram", source: "telegram_post", note: "Job channels. Some post HR emails; many only “apply here” links." },
+  { id: "facebook", name: "Facebook", source: "facebook_post", note: "Group posts, many from abroad or not tech: the bot keeps India developer jobs only." },
+] as const;
+export type PostSiteId = (typeof POST_SITES)[number]["id"];
+export const POST_SOURCES: string[] = POST_SITES.map((s) => s.source);
+
+/** How a search is named in the per-search counts (collectors.search_label): LinkedIn's plain, others "x: …". */
+export const searchLabel = (site: string, query: string) => (site === "linkedin" ? query : `${site}: ${query}`).toLowerCase();
+
 /** How a search did so far (the post_searches table), keyed by the search in lowercase. */
 export type SearchStats = Record<string, { runs: number; fresh: number; contacts: number; lastRunAt: string | null }>;
 
-/** When a LinkedIn post was published: its id holds the time (first 41 bits = ms since 1970). */
+/** When a LinkedIn post or an X post was published: their ids hold the time. */
 export function postedAt(url: string): Date | null {
-  const m = url.match(/(?:activity|ugcPost|share)[-:](\d{19})/);
-  return m ? new Date(Number(BigInt(m[1]) >> BigInt(22))) : null;
+  const li = url.match(/(?:activity|ugcPost|share)[-:](\d{19})/);
+  if (li) return new Date(Number(BigInt(li[1]) >> BigInt(22))); // first 41 bits = ms since 1970
+  const x = url.match(/\/status\/(\d{15,})/);
+  if (x) return new Date(Number(BigInt(x[1]) >> BigInt(22)) + 1288834974657); // ms since 4 Nov 2010
+  return null;
 }
 
 /** Newest first, only those from the last `hours` hours (0 = all). */

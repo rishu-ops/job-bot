@@ -7,8 +7,8 @@ import { Icon } from "@/components/icons";
 import { Section } from "@/components/settings";
 import { TagInput } from "@/components/tag-input";
 import {
-  BUILTIN_VARS, DEFAULT_POST_PHRASES, FREE_SEARCHES_PER_KEY, MAX_VARS, VAR_NAME, placeholders, postQueries, postsPlan,
-  timeAgo, type PostVars, type SearchStats,
+  BUILTIN_VARS, DEFAULT_POST_PHRASES, FREE_SEARCHES_PER_KEY, MAX_VARS, POST_SITES, VAR_NAME, placeholders, postQueries, postsPlan,
+  searchLabel, timeAgo, type PostSiteId, type PostVars, type SearchStats,
 } from "@/lib/posts";
 
 const SCHEDULES = [
@@ -23,7 +23,7 @@ const cleanName = (s: string) => s.toLowerCase().replace(/[{}]/g, "").replace(/\
 
 /** LinkedIn post searches, as settings sections: the phrases, the placeholders they use ({role}, {city} and the
  *  user's own), how often they run with what that costs in searches, and a preview of every search. */
-export function PostSearches({ phrases: initialPhrases, areas: initialAreas, vars: initialVars, everyHours: initialHours, roles, cities, help, usedThisMonth, keys, stats }: {
+export function PostSearches({ phrases: initialPhrases, areas: initialAreas, vars: initialVars, everyHours: initialHours, roles, cities, help, usedThisMonth, keys, stats, sites: initialSites }: {
   phrases: string[];
   areas: string[];
   vars: PostVars;
@@ -39,6 +39,8 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
   keys: number;
   /** how each search did so far */
   stats: SearchStats;
+  /** where to look for posts */
+  sites: string[];
 }) {
   const [phrases, setPhrases] = useState(initialPhrases.length ? initialPhrases : DEFAULT_POST_PHRASES);
   const [areas, setAreas] = useState(initialAreas);
@@ -46,15 +48,26 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
   const [everyHours, setEveryHours] = useState(initialHours);
   const [focused, setFocused] = useState(0);
   const [showAll, setShowAll] = useState(false);
+  const [sites, setSites] = useState<string[]>(initialSites.length ? initialSites : ["linkedin"]);
 
   const vars: PostVars = Object.fromEntries(custom.filter((v) => VAR_NAME.test(v.name)).map((v) => [v.name, v.values]));
   const known = new Set([...BUILTIN_VARS, ...Object.keys(vars)]);
   const kept = phrases.map((p) => p.trim()).filter(Boolean);
   const queries = postQueries(kept, roles, areas, cities, vars);
-  const plan = postsPlan(queries.length, everyHours, keys);
+  // every phrase runs on every chosen site
+  const plan = postsPlan(queries.length * sites.length, everyHours, keys);
   const limit = FREE_SEARCHES_PER_KEY * Math.max(1, keys);
   const plannedPct = Math.min(100, Math.round((plan.perMonth / limit) * 100));
-  const tried = queries.filter((q) => stats[q.toLowerCase()]?.runs).length;
+  /** a search's counts over the chosen sites */
+  const statsFor = (q: string) => sites.map((site) => stats[searchLabel(site, q)]).filter((st) => st?.runs)
+    .reduce((a, st) => ({ runs: a.runs + st.runs, fresh: a.fresh + st.fresh, contacts: a.contacts + st.contacts,
+      lastRunAt: !a.lastRunAt || (st.lastRunAt && st.lastRunAt > a.lastRunAt) ? st.lastRunAt : a.lastRunAt }),
+    { runs: 0, fresh: 0, contacts: 0, lastRunAt: null as string | null });
+  const tried = queries.filter((q) => statsFor(q).runs).length;
+  /** each site's counts over all its searches */
+  const bySite = (site: string) => Object.entries(stats)
+    .filter(([label]) => (site === "linkedin" ? !/^(x|instagram|telegram|facebook): /.test(label) : label.startsWith(`${site}: `)))
+    .reduce((a, [, st]) => ({ runs: a.runs + st.runs, fresh: a.fresh + st.fresh, contacts: a.contacts + st.contacts }), { runs: 0, fresh: 0, contacts: 0 });
   const schedules = SCHEDULES.some((s) => s.hours === initialHours)
     ? SCHEDULES
     : [...SCHEDULES, { hours: initialHours, label: `Every ${days(initialHours)}` }];
@@ -78,6 +91,32 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
     <>
       <input type="hidden" name="postsPhrases" value={JSON.stringify(kept)} />
       <input type="hidden" name="postsVars" value={JSON.stringify(Object.fromEntries(custom.filter((v) => v.name).map((v) => [v.name, v.values])))} />
+      <input type="hidden" name="postsSites" value={JSON.stringify(sites)} />
+
+      <Section id="sites" title="Where to look"
+        description="Each phrase runs on every site you pick, so more sites use more searches. The bot runs the searches that find HR contacts more often."
+        info="The bot finds public posts through your search keys, the same way for every site. It never logs in to these sites. Posts that ask for money are dropped, a personal Gmail on a non-LinkedIn post gets a warning, and posts from other countries are filtered out by your cities.">
+        <div className="divide-y divide-border border-y border-border">
+          {POST_SITES.map((site) => {
+            const on = sites.includes(site.id);
+            const st = bySite(site.id);
+            return (
+              <label key={site.id} className="flex cursor-pointer items-start gap-3 py-3">
+                <input type="checkbox" checked={on} className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+                  onChange={() => setSites((prev) => (on ? prev.filter((x) => x !== site.id) : [...prev, site.id as PostSiteId]))} />
+                <span className="min-w-0 flex-1">
+                  <span className="text-sm font-medium">{site.name}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-muted">{site.note}</span>
+                </span>
+                <span className="shrink-0 text-right text-xs tabular-nums text-muted">
+                  {st.runs ? <>{st.fresh} new · <span className={st.contacts ? "font-medium text-good" : ""}>{st.contacts} with contact</span></> : "not searched yet"}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+        {sites.length === 0 && <p className="mt-2 text-xs text-bad">Pick at least one site.</p>}
+      </Section>
 
       <Section id="phrases" title="Search phrases"
         description={<>Written the way you&apos;d search on LinkedIn. Include <span className={pill}>{"{city}"}</span> or &ldquo;india&rdquo;, or most posts found are from abroad.</>}
@@ -239,7 +278,7 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
           <>
             <ol className="divide-y divide-border border-y border-border text-sm">
               {shown.map((q, i) => {
-                const st = stats[q.toLowerCase()];
+                const st = statsFor(q);
                 return (
                   <li key={q} className="flex items-baseline gap-4 py-2">
                     <span className="w-6 shrink-0 text-right tabular-nums text-subtle">{i + 1}</span>
