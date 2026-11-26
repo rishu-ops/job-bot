@@ -31,6 +31,7 @@ model User {
   jobs     UserJob[]
   resume   ResumeFile?
   mail     MailSettings?
+  postSearches PostSearch[]
 
   @@map("users")
 }
@@ -284,6 +285,23 @@ model UserJob {
 // ------------------------------------------------------------ worker bookkeeping
 
 /// Company career pages checked every run (shared).
+/// How each LinkedIn post search did, so the bot runs the useful ones more often (jobbot/collectors.py plan_posts).
+/// Counts are halved after 20 runs, so recent runs count most.
+model PostSearch {
+  id         Int       @id @default(autoincrement())
+  userId     String    @map("user_id")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  query      String    // lowercased
+  runs       Int       @default(0)
+  found      Int       @default(0) // posts the search returned
+  fresh      Int       @default(0) // of those, posts new to the bot
+  contacts   Int       @default(0) // of those, posts with an HR email or phone
+  lastRunAt  DateTime? @map("last_run_at")
+
+  @@unique([userId, query])
+  @@map("post_searches")
+}
+
 model CompanyBoard {
   id      Int     @id @default(autoincrement())
   ats     String

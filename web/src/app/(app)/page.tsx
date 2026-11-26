@@ -69,7 +69,8 @@ export default async function DashboardPage() {
   const main = roles.find((r) => r.main) ?? roles[0];
   const cities = (profile?.locations ?? []).filter((c) => c.toLowerCase() !== "remote");
   const remote = (profile?.locations ?? []).some((c) => c.toLowerCase() === "remote");
-  const searchKey = keys.find((k) => k.provider === "tavily") ?? keys.find((k) => k.provider === "brave");
+  const searchKeys = keys.filter((k) => k.provider === "tavily" || k.provider === "brave");
+  const searchKey = searchKeys.find((k) => k.provider === "tavily") ?? searchKeys[0];
   const aiKey = keys.filter((k) => k.model && AI_PROVIDERS.some((p) => p.id === k.provider)).sort((a, b) => +b.createdAt - +a.createdAt)[0];
   const used = (p?: string) => usage.find((u) => u.provider === p)?._sum.requests ?? 0;
   const mailbox = !!mail?.fromEmail && !!mail.passwordEncrypted;
@@ -146,8 +147,8 @@ export default async function DashboardPage() {
             { label: "Auto-send", value: mailbox && mail?.autoSend ? `On · ${mail.autoMinScore}%+` : "Off", href: "/email?tab=auto", dim: !(mailbox && mail?.autoSend) },
           ]} />
           <DetailGroup title="Keys & usage" note={`Since ${monthName}`} rows={[
-            { label: "Search key", value: searchKey ? `${searchKey.provider === "tavily" ? "Tavily" : "Brave"} ••••${searchKey.last4}` : "None yet", href: "/keys", dim: !searchKey },
-            { label: "Post searches", value: searchKey ? `${used(searchKey.provider).toLocaleString()} of 1,000` : "—", href: "/keys?tab=usage", dim: !searchKey },
+            { label: searchKeys.length > 1 ? "Search keys" : "Search key", value: searchKeys.length > 1 ? "Tavily + Brave" : searchKey ? `${searchKey.provider === "tavily" ? "Tavily" : "Brave"} ••••${searchKey.last4}` : "None yet", href: "/keys", dim: !searchKey },
+            { label: "Post searches", value: searchKey ? `${searchKeys.reduce((n, k) => n + used(k.provider), 0).toLocaleString()} of ${(searchKeys.length * 1000).toLocaleString()}` : "—", href: "/keys?tab=usage", dim: !searchKey },
             { label: "LinkedIn posts", value: profile?.postsEnabled && searchKey ? "On" : "Off", href: "/posts?tab=settings", dim: !(profile?.postsEnabled && searchKey) },
             { label: "AI review", value: aiKey ? `${AI_PROVIDERS.find((p) => p.id === aiKey.provider)?.name} · ${used(aiKey.provider)} requests` : "Off", href: "/keys?tab=ai", dim: !aiKey },
           ]} />

@@ -67,8 +67,8 @@ journalctl --user -u job-radar-web -f                 # website logs
   *Email HR with my resume* button on the Jobs page (edit the email before sending; sending marks it Applied).
   Optional **auto-send**: after each search the worker emails HR for new matches above a score, with no ⚠️
   warnings, up to a daily limit and at most once a month per HR address
-- **API keys & usage** — Tavily (free, no card) or Brave key for LinkedIn posts (checked, then stored encrypted), searches this month vs the
-  free limit, which job sites are working or blocked
+- **API keys & usage** — Tavily (free, no card) and/or Brave key for LinkedIn posts (checked, then stored encrypted; with both,
+  the bot uses both free plans), searches this month vs the free limit, which job sites are working or blocked
 
 ## How matching works
 

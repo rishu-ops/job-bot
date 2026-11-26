@@ -66,21 +66,26 @@ export default async function KeysPage({ searchParams }: PageProps<"/keys">) {
   const aiUsedToday = aiKey ? usage.filter((u) => u.provider === aiKey.provider && u.day.toISOString().slice(0, 10) === today)
     .reduce((n, u) => n + u.requests, 0) : 0;
 
-  // The worker uses Tavily if saved, otherwise Brave
-  const active = keys.find((k) => k.provider === "tavily") ?? keys.find((k) => k.provider === "brave");
-  const provider = PROVIDERS.find((p) => p.id === active?.provider);
+  // Search keys, Tavily first: the worker uses every one saved, each within its own free plan
+  const searchKeys = PROVIDERS.flatMap((p) => keys.filter((k) => k.provider === p.id).map((k) => ({ ...k, info: p })));
+  const missing = PROVIDERS.filter((p) => !searchKeys.some((k) => k.provider === p.id));
   const roles = Array.isArray(profile?.roles) ? (profile.roles as Role[]).map((r) => r.search) : [];
   const searches = profile ? postQueries(profile.postsPhrases, roles, profile.postsAreas, profile.locations, (profile.postsVars ?? {}) as PostVars).length : 0;
-  const { perMonth } = postsPlan(searches, profile?.postsEveryHours || 12);
-  const used = usage.filter((u) => u.provider === active?.provider).reduce((n, u) => n + u.requests, 0);
+  const { perMonth } = postsPlan(searches, profile?.postsEveryHours || 12, searchKeys.length);
+  const usedBy = (provider: string) => usage.filter((u) => u.provider === provider).reduce((n, u) => n + u.requests, 0);
+  const used = searchKeys.reduce((n, k) => n + usedBy(k.provider), 0);
+  const limit = searchKeys.reduce((n, k) => n + k.info.monthlyFree, 0);
   const byDay = new Map<string, number>();
-  for (const u of usage.filter((u) => u.provider === active?.provider)) byDay.set(u.day.toISOString().slice(0, 10), u.requests);
-  const postsOn = !!profile?.postsEnabled && !!active;
+  for (const u of usage.filter((u) => searchKeys.some((k) => k.provider === u.provider))) {
+    const day = u.day.toISOString().slice(0, 10);
+    byDay.set(day, (byDay.get(day) ?? 0) + u.requests);
+  }
+  const postsOn = !!profile?.postsEnabled && searchKeys.length > 0;
 
   const status = [
-    { label: "LinkedIn posts", value: postsOn ? "On" : !active ? "Off · no key" : "Off", ok: postsOn, href: "/posts?tab=settings" },
-    { label: "Search key", value: provider ? `${provider.name} ••••${active!.last4}` : "None yet", ok: !!active, href: "/keys" },
-    { label: "This month", value: active ? `${used.toLocaleString()} of ${(provider?.monthlyFree ?? 1000).toLocaleString()} searches` : "—", ok: !!active && used < 900, href: "/keys?tab=usage" },
+    { label: "LinkedIn posts", value: postsOn ? "On" : !searchKeys.length ? "Off · no key" : "Off", ok: postsOn, href: "/posts?tab=settings" },
+    { label: searchKeys.length > 1 ? "Search keys" : "Search key", value: searchKeys.length ? searchKeys.map((k) => `${k.info.name} ••••${k.last4}`).join(" + ") : "None yet", ok: searchKeys.length > 0, href: "/keys" },
+    { label: "This month", value: searchKeys.length ? `${used.toLocaleString()} of ${limit.toLocaleString()} searches` : "—", ok: searchKeys.length > 0 && used < limit * 0.9, href: "/keys?tab=usage" },
   ];
 
   return (
@@ -107,15 +112,28 @@ export default async function KeysPage({ searchParams }: PageProps<"/keys">) {
       <div className="max-w-5xl">
         {tab.key === "key" && (
           <>
-            {active && provider ? (
-              <Section id="key" title="Your search key"
-                info="The bot uses this key to search for LinkedIn posts after each run. Only the last 4 characters are kept readable; the key is stored encrypted."
-                footer={profile?.postsEnabled
-                  ? <>Your search phrases use about <b className="text-text">{perMonth.toLocaleString()}</b> searches a month. <Link href="/posts?tab=settings" className="text-text underline">Change them</Link></>
-                  : <>LinkedIn posts are turned off. <Link href="/posts?tab=settings" className="text-text underline">Turn them on</Link></>}>
-                <SavedKey providers={PROVIDERS} removeAction={deleteKey}
-                  saved={{ provider: provider.id, last4: active.last4, added: fmtDay(active.createdAt), lastUsed: active.lastUsedAt ? fmtDay(active.lastUsedAt) : null }} />
-              </Section>
+            {searchKeys.length ? (
+              <>
+                <Section id="key" title={searchKeys.length > 1 ? "Your search keys" : "Your search key"}
+                  info="The bot uses these keys to search for LinkedIn posts after each run, each within its own free plan. Only the last 4 characters are kept readable; keys are stored encrypted."
+                  footer={profile?.postsEnabled
+                    ? <>Your search phrases use about <b className="text-text">{perMonth.toLocaleString()}</b> of your {limit.toLocaleString()} free searches a month. <Link href="/posts?tab=settings" className="text-text underline">Change them</Link></>
+                    : <>LinkedIn posts are turned off. <Link href="/posts?tab=settings" className="text-text underline">Turn them on</Link></>}>
+                  <div className="space-y-3">
+                    {searchKeys.map((k) => (
+                      <SavedKey key={k.provider} providers={[k.info]} removeAction={deleteKey}
+                        saved={{ provider: k.info.id, last4: k.last4, added: fmtDay(k.createdAt), lastUsed: k.lastUsedAt ? fmtDay(k.lastUsedAt) : null }} />
+                    ))}
+                  </div>
+                </Section>
+                {missing.length > 0 && (
+                  <Section id="second-key" title="Add a second key (optional)"
+                    description={`Twice the free searches: about ${(limit + missing[0].monthlyFree).toLocaleString()} a month. More searches find more posts with an HR email or phone.`}
+                    info="Each search finds a slightly different set of posts, so more searches mean more posts. The bot uses both keys on every run and keeps each within its own free plan.">
+                    <KeySetup providers={missing} providerInfo="The bot uses this key together with the one you saved." />
+                  </Section>
+                )}
+              </>
             ) : (
               <Section id="key" title="Get a free search key" description="Takes about 2 minutes. You only need one key."
                 info="Job sites don't list “we're hiring” posts. A search service finds them on LinkedIn for you, and it needs a key from your own free account."
@@ -133,10 +151,14 @@ export default async function KeysPage({ searchParams }: PageProps<"/keys">) {
         {tab.key === "usage" && (
           <Section id="usage" title="Searches this month"
             info="Counted by the bot each time it searches. The provider's own dashboard has the exact number; this is close."
-            footer={provider ? <>The free plan resets on the 1st. <a href={provider.signup} target="_blank" rel="noreferrer" className="text-text underline">Open {provider.name}</a> for the exact count.</> : undefined}>
-            {active ? (
+            footer={searchKeys.length ? <>Free plans reset on the 1st. {searchKeys.map((k, i) => (
+              <span key={k.provider}>{i > 0 && " · "}<a href={k.info.signup} target="_blank" rel="noreferrer" className="text-text underline">Open {k.info.name}</a></span>
+            ))} for the exact count.</> : undefined}>
+            {searchKeys.length ? (
               <>
-                <Meter used={used} limit={provider?.monthlyFree ?? 1000} label={`${provider?.name} searches`} />
+                <div className="space-y-5">
+                  {searchKeys.map((k) => <Meter key={k.provider} used={usedBy(k.provider)} limit={k.info.monthlyFree} label={`${k.info.name} searches`} />)}
+                </div>
                 <div className="mt-8">
                   <p className="mb-3 text-sm font-medium">Per day, last 14 days</p>
                   <DailyBars title="Searches per day" data={lastDays(14).map((day) => ({ day, value: byDay.get(day) ?? 0 }))} />

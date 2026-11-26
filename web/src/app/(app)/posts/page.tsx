@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { jobRowSelect, myJobs, toJobRows } from "@/lib/data";
 import { newestFirst, postedAt } from "@/lib/posts";
 import { requireUser } from "@/lib/session";
-import type { PostVars } from "@/lib/posts";
+import type { PostVars, SearchStats } from "@/lib/posts";
 import type { Role } from "@/lib/types";
 import { PostSettingsForm } from "./settings-form";
 import { PostList } from "./post-list";
@@ -145,11 +145,16 @@ const tabs = ({ matches, filtered, active }: { matches?: number; filtered?: numb
 /** The "Search settings" tab: whether and how to search LinkedIn posts. */
 async function PostSettings({ userId }: { userId: string }) {
   const monthStart = new Date(new Date().toISOString().slice(0, 7) + "-01");
-  const [profile, used] = await Promise.all([
+  const [profile, used, keys, searches] = await Promise.all([
     db.profile.findUnique({ where: { userId } }),
-    // searches the post-search key (Tavily or Brave) really made this month
+    // searches the post-search keys (Tavily, Brave) really made this month
     db.apiUsage.aggregate({ where: { userId, day: { gte: monthStart }, provider: { in: ["tavily", "brave"] } }, _sum: { requests: true } }),
+    db.apiKey.count({ where: { userId, provider: { in: ["tavily", "brave"] } } }),
+    db.postSearch.findMany({ where: { userId }, select: { query: true, runs: true, fresh: true, contacts: true, lastRunAt: true } }),
   ]);
+  const stats: SearchStats = Object.fromEntries(
+    searches.map((r) => [r.query, { runs: r.runs, fresh: r.fresh, contacts: r.contacts, lastRunAt: r.lastRunAt?.toISOString() ?? null }]),
+  );
   return (
     <>
       <PageHeader title="LinkedIn posts" description="Whether to search for “we're hiring” posts, and what to search for."
@@ -163,6 +168,8 @@ async function PostSettings({ userId }: { userId: string }) {
             profile={{ roles: profile.roles as Role[], skills: profile.skills, experienceYears: profile.experienceYears,
               locations: profile.locations, description: profile.description }}
             usedThisMonth={used._sum.requests ?? 0}
+            keys={keys}
+            stats={stats}
           />
         ) : (
           <div className="card p-10 text-center text-sm text-muted">

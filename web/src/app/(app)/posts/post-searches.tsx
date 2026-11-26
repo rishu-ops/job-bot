@@ -7,8 +7,8 @@ import { Icon } from "@/components/icons";
 import { Section } from "@/components/settings";
 import { TagInput } from "@/components/tag-input";
 import {
-  BUILTIN_VARS, DEFAULT_POST_PHRASES, MAX_VARS, POSTS_DAILY_SEARCHES, VAR_NAME, placeholders, postQueries, postsPlan,
-  type PostVars,
+  BUILTIN_VARS, DEFAULT_POST_PHRASES, FREE_SEARCHES_PER_KEY, MAX_VARS, VAR_NAME, placeholders, postQueries, postsPlan,
+  timeAgo, type PostVars, type SearchStats,
 } from "@/lib/posts";
 
 const SCHEDULES = [
@@ -23,7 +23,7 @@ const cleanName = (s: string) => s.toLowerCase().replace(/[{}]/g, "").replace(/\
 
 /** LinkedIn post searches, as settings sections: the phrases, the placeholders they use ({role}, {city} and the
  *  user's own), how often they run with what that costs in searches, and a preview of every search. */
-export function PostSearches({ phrases: initialPhrases, areas: initialAreas, vars: initialVars, everyHours: initialHours, roles, cities, help, usedThisMonth }: {
+export function PostSearches({ phrases: initialPhrases, areas: initialAreas, vars: initialVars, everyHours: initialHours, roles, cities, help, usedThisMonth, keys, stats }: {
   phrases: string[];
   areas: string[];
   vars: PostVars;
@@ -33,8 +33,12 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
   cities: string[];
   /** shown under the phrases, e.g. the ChatGPT keyword prompt box */
   help?: ReactNode;
-  /** searches the user's key has really made since the 1st */
+  /** searches the user's keys have really made since the 1st */
   usedThisMonth: number;
+  /** how many search keys the user saved (Tavily, Brave): each brings its own free searches */
+  keys: number;
+  /** how each search did so far */
+  stats: SearchStats;
 }) {
   const [phrases, setPhrases] = useState(initialPhrases.length ? initialPhrases : DEFAULT_POST_PHRASES);
   const [areas, setAreas] = useState(initialAreas);
@@ -47,8 +51,10 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
   const known = new Set([...BUILTIN_VARS, ...Object.keys(vars)]);
   const kept = phrases.map((p) => p.trim()).filter(Boolean);
   const queries = postQueries(kept, roles, areas, cities, vars);
-  const plan = postsPlan(queries.length, everyHours);
-  const plannedPct = Math.min(100, Math.round((plan.perMonth / 1000) * 100));
+  const plan = postsPlan(queries.length, everyHours, keys);
+  const limit = FREE_SEARCHES_PER_KEY * Math.max(1, keys);
+  const plannedPct = Math.min(100, Math.round((plan.perMonth / limit) * 100));
+  const tried = queries.filter((q) => stats[q.toLowerCase()]?.runs).length;
   const schedules = SCHEDULES.some((s) => s.hours === initialHours)
     ? SCHEDULES
     : [...SCHEDULES, { hours: initialHours, label: `Every ${days(initialHours)}` }];
@@ -191,7 +197,7 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
       </Section>
 
       <Section id="schedule" title="How often"
-        info="The free plan allows about 1,000 searches a month. If your phrases make more than fit, they take turns across runs, so each one still runs every few days.">
+        info="Each free plan allows about 1,000 searches a month, so two keys (Tavily and Brave) give twice as many. If your phrases make more searches than fit, the bot picks the best ones for each run: the searches that find new posts with an HR contact run more often, and every search gets another try at least once a week.">
         <div className="flex flex-wrap items-start gap-x-10 gap-y-6">
           <select id="postsEveryHours" name="postsEveryHours" value={everyHours} aria-label="How often"
             onChange={(e) => setEveryHours(Number(e.target.value))} className="input h-9 w-48">
@@ -200,12 +206,12 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
           <div className="min-w-64 flex-1">
             <div className="mb-1.5 flex items-baseline justify-between text-sm">
               <span className="text-muted">Planned per month</span>
-              <span className="tabular-nums">about {plan.perMonth.toLocaleString()} <span className="text-muted">of your 1,000 free searches</span></span>
+              <span className="tabular-nums">about {plan.perMonth.toLocaleString()} <span className="text-muted">of your {limit.toLocaleString()} free searches{keys > 1 ? ` (${keys} keys)` : ""}</span></span>
             </div>
             {/* the plan, with what's really been used this month drawn over it */}
             <div className="relative h-1.5 overflow-hidden rounded-full bg-surface-2" aria-hidden>
               <div className="absolute inset-y-0 left-0 rounded-full bg-border-strong" style={{ width: `${plannedPct}%` }} />
-              <div className="absolute inset-y-0 left-0 rounded-full bg-text" style={{ width: `${Math.min(100, (usedThisMonth / 1000) * 100)}%` }} />
+              <div className="absolute inset-y-0 left-0 rounded-full bg-text" style={{ width: `${Math.min(100, (usedThisMonth / limit) * 100)}%` }} />
             </div>
             <p className="mt-2 text-xs">
               <span className="text-text tabular-nums">{usedThisMonth.toLocaleString()}</span>
@@ -216,26 +222,39 @@ export function PostSearches({ phrases: initialPhrases, areas: initialAreas, var
                 <>All {queries.length} searches run {SCHEDULES.find((s) => s.hours === everyHours)?.label.toLowerCase() ?? `every ${days(everyHours)}`}, each
                   looking at posts from the past week.</>
               ) : (
-                <>{queries.length} searches are more than fit in one run ({POSTS_DAILY_SEARCHES} a day on the free plan), so they take turns: {plan.perRun} per run,
-                  each one again every {days(plan.revisitHours)}.</>
+                <>{queries.length} searches are more than fit in one run, so {plan.perRun} run each time: the ones that find new posts with an HR
+                  contact most often, plus any not tried for a week.</>
               )}
             </p>
           </div>
         </div>
       </Section>
 
-      <Section id="preview" title="Preview" description={`The ${queries.length} ${queries.length === 1 ? "search" : "searches"} your phrases make.`}>
+      <Section id="preview" title="Your searches"
+        description={`The ${queries.length} ${queries.length === 1 ? "search" : "searches"} your phrases make, and what each found so far${tried < queries.length ? ` (${tried} tried yet)` : ""}.`}
+        info="New posts: posts the bot hadn't seen before. With contact: those that give an HR email or phone. The bot runs the searches with the most new contacts more often.">
         {queries.length === 0 ? (
           <p className="text-sm text-muted">Add a phrase to search for posts.</p>
         ) : (
           <>
             <ol className="divide-y divide-border border-y border-border text-sm">
-              {shown.map((q, i) => (
-                <li key={q} className="flex gap-4 py-2">
-                  <span className="w-6 shrink-0 text-right tabular-nums text-subtle">{i + 1}</span>
-                  <span className="min-w-0 truncate">{q}</span>
-                </li>
-              ))}
+              {shown.map((q, i) => {
+                const st = stats[q.toLowerCase()];
+                return (
+                  <li key={q} className="flex items-baseline gap-4 py-2">
+                    <span className="w-6 shrink-0 text-right tabular-nums text-subtle">{i + 1}</span>
+                    <span className="min-w-0 flex-1 truncate">{q}</span>
+                    {st?.runs ? (
+                      <span className="shrink-0 text-xs tabular-nums text-muted" title={st.lastRunAt ? `Last run ${timeAgo(new Date(st.lastRunAt))}` : undefined}>
+                        {st.fresh} new · <span className={st.contacts ? "font-medium text-good" : ""}>{st.contacts} with contact</span>
+                        <span className="hidden text-subtle sm:inline"> · {st.runs} {st.runs === 1 ? "run" : "runs"}</span>
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-xs text-subtle">not run yet</span>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
             {queries.length > 6 && (
               <button type="button" onClick={() => setShowAll(!showAll)} className={`${addLink} -ml-2 mt-2`}>

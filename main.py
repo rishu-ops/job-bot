@@ -20,7 +20,8 @@ from dotenv import load_dotenv
 
 from jobbot import ai, collectors, learn, semantic
 from jobbot import mailer
-from jobbot.collectors import collect_shared, from_linkedin_posts, plan_posts, post_queries, read_full_posts
+from jobbot.collectors import (collect_shared, from_linkedin_posts, plan_posts, post_queries, posts_budget,
+                               read_full_posts)
 from jobbot.config import ROOT, Role, Settings, settings_from_profile
 from jobbot.keys import decrypt
 from jobbot.models import Job, find_emails, find_phones
@@ -135,27 +136,8 @@ def run(dry_run: bool) -> None:
     read: set[str] = set()  # posts opened in full this run (two users can find the same post)
     for u in users:
         s = settings[u["id"]]
-        if s.posts_enabled and u["search_key"] and posts_due(u):
-            used = pg.api_usage_this_month(u["id"], u["search_provider"])
-            queries, cursor = plan_posts(post_queries(s), u["posts_cursor"], s.posts_every_hours, used)
-            pg.release()
-            if not queries:
-                log.warning("%s: no LinkedIn post searches left this month (%d used)", u["email"], used)
-                collectors.record("linkedin_post", error=f"monthly limit reached: {used} searches used")
-                continue
-            usage: dict = {}
-            posts[u["id"]] = from_linkedin_posts(s, queries, usage)
-            # Posts new to us and without a contact in the short search snippet: read the whole post
-            fresh = [j for j in posts[u["id"]] if j.url not in read]
-            known = pg.known_urls([j.url for j in fresh]) if fresh else set()
-            pg.release()
-            fresh = [j for j in fresh if j.url not in known]
-            read.update(j.url for j in fresh)
-            read_full_posts(fresh, s, usage)
-            pg.add_api_usage(u["id"], u["search_provider"], usage.get("requests", 0),
-                             usage.get("remaining"), usage.get("limit"))
-            pg.mark_posts_run(u["id"], cursor)
-            pg.release()
+        if s.posts_enabled and u["search_keys"] and posts_due(u):
+            posts[u["id"]] = search_posts(pg, u, s, read)
 
     # Shared pool: every job once, with all its links
     pool: dict[str, tuple[int, Job]] = {}
@@ -195,6 +177,60 @@ def run(dry_run: bool) -> None:
     pg.finish_run(run_id, len(shared), new_jobs, sent, collectors.stats)
     pg.commit()
     log.info("done: fetched=%d new=%d sent=%d", len(shared), new_jobs, sent)
+
+
+def search_posts(pg: PG, user: dict, s: Settings, read: set[str]) -> list[Job]:
+    """This user's LinkedIn post searches for this run: the most useful ones (plan_posts), spread over their
+    search keys within each key's free plan. Posts new to us are read in full; each search's counts are saved.
+    `read`: posts already opened in full this run (by another user's searches)."""
+    keys = [(provider, key, posts_budget(s.posts_every_hours, pg.api_usage_this_month(user["id"], provider)))
+            for provider, key in user["search_keys"]]
+    stats = pg.post_search_stats(user["id"])
+    pg.release()
+    batch = plan_posts(post_queries(s), stats, sum(n for *_, n in keys))
+    if not batch:
+        log.warning("%s: no LinkedIn post searches left this month", user["email"])
+        collectors.record("linkedin_post", error="monthly limit reached on every search key")
+        return []
+
+    found, failed, start = [], set(), 0
+    for provider, key, n in keys:
+        part, start = batch[start:start + n], start + n
+        if not part:
+            continue
+        usage: dict = {}
+        found += from_linkedin_posts(s, part, usage, provider, key)
+        failed.update(usage.get("failed", []))
+        pg.add_api_usage(user["id"], provider, usage.get("requests", 0), usage.get("remaining"), usage.get("limit"))
+        pg.release()
+
+    # Posts new to us and without a contact in the short search snippet: read the whole post
+    fresh = [j for j in found if j.url not in read]
+    known = pg.known_urls([j.url for j in fresh]) if fresh else set()
+    pg.release()
+    fresh = [j for j in fresh if j.url not in known]
+    read.update(j.url for j in fresh)
+    usage = {}
+    read_full_posts(fresh, s, usage)
+    if usage.get("requests"):  # Tavily's page reader, when LinkedIn blocked us
+        pg.add_api_usage(user["id"], "tavily", usage["requests"], None, None)
+
+    # per search: posts found, posts new to us, new posts with an HR contact (a failed search isn't counted)
+    counts = {q: [0, 0, 0] for q in batch if q not in failed}
+    new = {j.url for j in fresh}
+    for j in found:
+        if j.found_by in counts:
+            c = counts[j.found_by]
+            c[0] += 1
+            c[1] += j.url in new
+            c[2] += j.url in new and bool(j.emails or j.phones)
+    pg.record_post_searches(user["id"], [(q, *c) for q, c in counts.items()])
+    pg.mark_posts_run(user["id"], 0)
+    pg.commit()
+    best = sorted(((c[2], q) for q, c in counts.items() if c[2]), reverse=True)[:3]
+    log.info("%s: %d post searches, %d new posts, %d with a contact; best: %s", user["email"], len(batch), len(fresh),
+             sum(c[2] for c in counts.values()), ", ".join(f"'{q}' ({n})" for n, q in best) or "none")
+    return found
 
 
 def review_matches(pg: PG, user: dict, s: Settings) -> None:

@@ -197,11 +197,15 @@ def from_ashby(s: Settings) -> list[Job]:
 # Search phrases when the user hasn't written their own: {role} = each job type, {city} = each posts area.
 # Tested: without a city or "india" most posts found are from abroad.
 DEFAULT_POST_PHRASES = ["we are hiring {role} {city}", "{role} hiring {city}", "hiring {role} india"]
-# Searches a day per user: Tavily's and Brave's free plans are ~1,000 a month. When the
-# phrases make more searches than that, each run does the next slice of them (posts_cursor).
+# Searches a day per user and key: Tavily's and Brave's free plans are ~1,000 a month each, so a user
+# with both keys gets twice the searches. Which searches run is plan_posts' choice.
 POSTS_DAILY_SEARCHES = 30
 POSTS_MONTHLY_CAP = 950
 POSTS_MAX_PER_RUN = 40
+# A search re-run soon finds mostly the posts it found last time (results cover the past week):
+# its value grows back over this many hours. Not run for STALE_HOURS: it gets another try.
+REFRESH_HOURS = 72
+STALE_HOURS = 7 * 24
 
 _AUTHOR = re.compile(r"^(.+?)(?: on LinkedIn:?|['’]s Post| posted this| posted on the topic)\s*(.*)$", re.S)
 _POST_ID = re.compile(r"(?:activity|ugcPost|share)[-:](\d{19})")
@@ -266,16 +270,32 @@ def post_queries(s: Settings) -> list[str]:
     return list(queries.values())
 
 
-def plan_posts(queries: list[str], cursor: int, every_hours: int, used_this_month: int) -> tuple[list[str], int]:
-    """This run's searches and the cursor for the next run. When the phrases make more
-    searches than the daily budget, runs take turns through them."""
-    if not queries:
-        return [], 0
+def posts_budget(every_hours: int, used_this_month: int) -> int:
+    """Searches one key may make this run: its share of the daily budget, within what's left this month."""
     per_run = max(1, round(POSTS_DAILY_SEARCHES * every_hours / 24))
-    per_run = min(per_run, POSTS_MAX_PER_RUN, len(queries), max(0, POSTS_MONTHLY_CAP - used_this_month))
-    start = cursor % len(queries)
-    batch = (queries[start:] + queries[:start])[:per_run]
-    return batch, (start + per_run) % len(queries)
+    return max(0, min(per_run, POSTS_MAX_PER_RUN, POSTS_MONTHLY_CAP - used_this_month))
+
+
+def plan_posts(queries: list[str], stats: dict[str, dict], budget: int, now: datetime | None = None) -> list[str]:
+    """This run's searches, best first. `stats`: lowercased search -> {runs, contacts, last_run_at} so far.
+
+    1. Searches never run yet, in the phrases' order.
+    2. Searches not run for a week, longest-waiting first, so a search that was dry gets another chance.
+    3. The rest by how many new posts with an HR contact a run of them brings (with a small start value,
+       so one dry run doesn't bury a search), times how long since they last ran (see REFRESH_HOURS)."""
+    now = now or datetime.now(timezone.utc)
+
+    def priority(q: str) -> tuple[int, float]:
+        st = stats.get(q.lower())
+        if not st or not st["runs"] or not st["last_run_at"]:
+            return 2, 0.0
+        last = st["last_run_at"] if st["last_run_at"].tzinfo else st["last_run_at"].replace(tzinfo=timezone.utc)
+        hours = (now - last).total_seconds() / 3600
+        if hours >= STALE_HOURS:
+            return 1, hours
+        return 0, (st["contacts"] + 0.5) / (st["runs"] + 1) * min(1.0, hours / REFRESH_HOURS)
+
+    return sorted(queries, key=priority, reverse=True)[:max(0, budget)]  # stable: ties keep the phrases' order
 
 
 def _brave(query: str, key: str, usage: dict) -> list[dict]:
@@ -344,23 +364,27 @@ def _post_location(text: str, s: Settings) -> tuple[str, bool]:
     return city_in_text(text, s) or (abroad.group(1).title() if abroad else ""), bool(_REMOTE_WORDS.search(text))
 
 
-def from_linkedin_posts(s: Settings, queries: list[str], usage: dict | None = None) -> list[Job]:
-    """LinkedIn hiring posts via a search API (Tavily or Brave, the user's own key).
-    `usage` collects the number of requests made and rate-limit info."""
+def from_linkedin_posts(s: Settings, queries: list[str], usage: dict | None = None,
+                        provider: str | None = None, key: str | None = None) -> list[Job]:
+    """LinkedIn hiring posts via a search API (Tavily or Brave, the user's own key; default: the one in s.env).
+    `usage` collects the number of requests made, rate-limit info and the searches that failed."""
     usage = {} if usage is None else usage
-    provider, key = s.env.get("SEARCH_PROVIDER"), s.env.get("SEARCH_API_KEY")
+    provider, key = provider or s.env.get("SEARCH_PROVIDER"), key or s.env.get("SEARCH_API_KEY")
     if not s.posts_enabled or not key or provider not in SEARCH_PROVIDERS:
         return []
     search = SEARCH_PROVIDERS[provider]
     jobs, seen = [], set()
     cutoff = date.today() - timedelta(days=s.posts_max_age_days)
-    for query in queries:
+    for n, query in enumerate(queries):
+        if provider == "brave" and n:
+            time.sleep(1.1)  # Brave's free plan allows 1 search a second
         usage["requests"] = usage.get("requests", 0) + 1
         try:
             results = search(query, key, usage)
         except requests.RequestException as e:
             log.warning("%s search '%s' failed: %s", provider, query, e)
             record("linkedin_post", error=f"{provider}: {e}")
+            usage.setdefault("failed", []).append(query)
             continue
         kept = 0
         for res in results:
@@ -386,6 +410,7 @@ def from_linkedin_posts(s: Settings, queries: list[str], usage: dict | None = No
                 location=location, is_remote=remote,
                 url=url, source="linkedin_post", description=f"{rest}\n{text}" + (f"\nTags: {tags}" if tags else ""),
                 date_posted=posted, uid="post|" + (_POST_ID.search(url) or re.search(".*", url)).group(0),
+                found_by=query,
             ))
             kept += 1
         log.info("posts '%s': %d new", query, kept)

@@ -58,6 +58,7 @@ class Job:
     emails: list[str] = field(default_factory=list)  # HR / recruiter contact
     phones: list[str] = field(default_factory=list)
     uid: str = ""  # set when title+company can't identify it (LinkedIn posts)
+    found_by: str = ""  # the search that found it (LinkedIn posts), for the per-search counts; not stored on the job
 
     def __post_init__(self):
         # merge what the site gave us with what's written in the description

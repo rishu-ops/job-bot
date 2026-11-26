@@ -2,9 +2,11 @@
 
 // Without a city or "india" most posts found are from abroad
 export const DEFAULT_POST_PHRASES = ["we are hiring {role} {city}", "{role} hiring {city}", "hiring {role} india"];
-/** Searches a day per user: Tavily's and Brave's free plans are about 1,000 a month. */
+/** Searches a day per user and search key: Tavily's and Brave's free plans are about 1,000 a month each. */
 export const POSTS_DAILY_SEARCHES = 30;
 export const POSTS_MAX_PER_RUN = 40;
+/** Free searches a month per key (Tavily and Brave alike). */
+export const FREE_SEARCHES_PER_KEY = 1000;
 
 /** The user's own placeholders: lowercase name -> the words it stands for. */
 export type PostVars = Record<string, string[]>;
@@ -43,11 +45,12 @@ export function placeholders(phrase: string): string[] {
   return [...new Set([...phrase.matchAll(/\{([a-z0-9_]+)\}/g)].map((m) => m[1]))];
 }
 
-/** How a list of searches is spread over runs within the free plan. */
-export function postsPlan(searches: number, everyHours: number) {
+/** How a list of searches is spread over runs within the free plans of the user's `keys` search keys. */
+export function postsPlan(searches: number, everyHours: number, keys = 1) {
+  const n = Math.max(1, keys);
   const perRun = Math.min(
-    Math.max(1, Math.round((POSTS_DAILY_SEARCHES * everyHours) / 24)),
-    POSTS_MAX_PER_RUN,
+    n * Math.max(1, Math.round((POSTS_DAILY_SEARCHES * everyHours) / 24)),
+    n * POSTS_MAX_PER_RUN,
     Math.max(searches, 1),
   );
   // The bot runs 3 times a day (9 AM, 3 PM, 9 PM): every 6 h = each run, 12 h = 2 of them, 24 h = 1
@@ -56,6 +59,9 @@ export function postsPlan(searches: number, everyHours: number) {
   const revisitHours = Math.ceil(searches / perRun) * everyHours;
   return { perRun, runsPerDay, revisitHours, perMonth: Math.round(perRun * runsPerDay * 30) };
 }
+
+/** How a search did so far (the post_searches table), keyed by the search in lowercase. */
+export type SearchStats = Record<string, { runs: number; fresh: number; contacts: number; lastRunAt: string | null }>;
 
 /** When a LinkedIn post was published: its id holds the time (first 41 bits = ms since 1970). */
 export function postedAt(url: string): Date | null {

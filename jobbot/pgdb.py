@@ -68,14 +68,16 @@ class PG:
         for u in users:
             u["channels"] = self.q(
                 "SELECT type, config FROM notification_channels WHERE user_id = %s AND enabled", u["id"])
-            # Search key for LinkedIn posts: Tavily preferred (free, no card), else Brave
-            key = self.q("""SELECT provider, encrypted FROM api_keys WHERE user_id = %s
-                            AND provider IN ('tavily', 'brave') ORDER BY provider = 'tavily' DESC LIMIT 1""", u["id"])
-            u["search_provider"], u["search_key"] = (key[0]["provider"], None) if key else (None, None)
-            try:
-                u["search_key"] = decrypt(key[0]["encrypted"]) if key else None
-            except Exception as e:  # wrong ENCRYPTION_KEY etc. — skip posts, keep the rest working
-                log.error("can't decrypt %s key for %s: %s", u["search_provider"], u["email"], e)
+            # Search keys for LinkedIn posts, Tavily first (it also reads posts LinkedIn won't show us).
+            # With both, the user gets both free plans' searches.
+            u["search_keys"] = []
+            for k in self.q("""SELECT provider, encrypted FROM api_keys WHERE user_id = %s
+                               AND provider IN ('tavily', 'brave') ORDER BY provider = 'tavily' DESC""", u["id"]):
+                try:
+                    u["search_keys"].append((k["provider"], decrypt(k["encrypted"])))
+                except Exception as e:  # wrong ENCRYPTION_KEY etc. — skip this key, keep the rest working
+                    log.error("can't decrypt %s key for %s: %s", k["provider"], u["email"], e)
+            u["search_provider"], u["search_key"] = u["search_keys"][0] if u["search_keys"] else (None, None)
             # Optional AI key for reviewing matches (jobbot/ai.py): the one saved last
             ai = self.q("""SELECT provider, encrypted, model FROM api_keys WHERE user_id = %s AND model IS NOT NULL
                            AND provider IN ('groq', 'gemini', 'openrouter', 'openai', 'anthropic')
@@ -93,6 +95,26 @@ class PG:
         for b in self.q("SELECT ats, slug, name FROM company_boards WHERE enabled"):
             boards.setdefault(b["ats"], {})[b["name"]] = b["slug"]
         return boards
+
+    def post_search_stats(self, user_id: str) -> dict[str, dict]:
+        """Lowercased search -> {runs, found, fresh, contacts, last_run_at}: how each LinkedIn post search did."""
+        return {r["query"]: r for r in self.q(
+            "SELECT query, runs, found, fresh, contacts, last_run_at FROM post_searches WHERE user_id = %s", user_id)}
+
+    def record_post_searches(self, user_id: str, rows: list[tuple[str, int, int, int]]) -> None:
+        """(search, posts found, posts new to us, new posts with an HR contact) for each search this run.
+        After 20 runs the counts are halved, so what a search did lately counts most."""
+        with self.conn.cursor() as cur:
+            cur.executemany("""
+                INSERT INTO post_searches AS p (user_id, query, runs, found, fresh, contacts, last_run_at)
+                VALUES (%s, %s, 1, %s, %s, %s, %s)
+                ON CONFLICT (user_id, query) DO UPDATE SET
+                    runs = (CASE WHEN p.runs >= 20 THEN p.runs / 2 ELSE p.runs END) + 1,
+                    found = (CASE WHEN p.runs >= 20 THEN p.found / 2 ELSE p.found END) + EXCLUDED.found,
+                    fresh = (CASE WHEN p.runs >= 20 THEN p.fresh / 2 ELSE p.fresh END) + EXCLUDED.fresh,
+                    contacts = (CASE WHEN p.runs >= 20 THEN p.contacts / 2 ELSE p.contacts END) + EXCLUDED.contacts,
+                    last_run_at = EXCLUDED.last_run_at""",
+                [(user_id, q.lower(), found, fresh, contacts, _now()) for q, found, fresh, contacts in rows])
 
     def mark_posts_run(self, user_id: str, cursor: int) -> None:
         self.q("UPDATE profiles SET posts_last_run_at = %s, posts_cursor = %s WHERE user_id = %s",
