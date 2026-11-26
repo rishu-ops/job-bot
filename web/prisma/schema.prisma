@@ -345,6 +345,8 @@ model Run {
   sent       Int       @default(0)
   /// { "<source>": { "jobs": n, "errors": n, "lastError": "..." } }
   sources    Json      @default("{}")
+  /// "search" (a full run) or "digest" (the daily summary): lets a late backup run see it's been done
+  kind       String    @default("search")
 
   @@map("runs")
 }

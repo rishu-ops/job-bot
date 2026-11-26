@@ -427,8 +427,15 @@ class PG:
 
     # ------------------------------------------------------------ runs
 
-    def start_run(self) -> int:
-        return self.q("INSERT INTO runs (started_at) VALUES (%s) RETURNING id", _now())[0]["id"]
+    def start_run(self, kind: str = "search") -> int:
+        return self.q("INSERT INTO runs (started_at, kind) VALUES (%s, %s) RETURNING id", _now(), kind)[0]["id"]
+
+    def ran_within(self, kind: str, hours: float) -> datetime | None:
+        """When a run of this kind ("search" / "digest") that finished started in the last `hours`, else None.
+        A run that crashed doesn't count, so the backup timer can still do it."""
+        rows = self.q("SELECT started_at FROM runs WHERE kind = %s AND finished_at IS NOT NULL AND started_at >= %s "
+                      "ORDER BY started_at DESC LIMIT 1", kind, _now() - timedelta(hours=hours))
+        return rows[0]["started_at"] if rows else None
 
     def finish_run(self, run_id: int, fetched: int, new_jobs: int, sent: int, sources: dict) -> None:
         self.q("UPDATE runs SET finished_at = %s, fetched = %s, new_jobs = %s, sent = %s, sources = %s WHERE id = %s",

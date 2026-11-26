@@ -8,6 +8,10 @@ LinkedIn-post search uses their own Tavily or Brave key.
     python main.py --dry-run        same, but print alerts instead of sending them
     python main.py --digest         send each user the top jobs of the last 24 hours
     python main.py --fix-contacts   drop junk HR emails, and read the last 2 weeks' contact-less posts in full
+
+    --skip-if-ran-within HOURS      with a search or --digest: do nothing if one already finished in the last HOURS.
+                                    GitHub's own (often hours late) schedule is only a backup for the outside timer
+                                    that starts runs on time, so it passes this and never runs a second search.
     python main.py --import EMAIL   one-time: move profile.yaml + old jobs.db into the database
 """
 
@@ -113,13 +117,25 @@ def channels_for(user: dict) -> tuple[list[str], dict]:
     return names, env
 
 
-def run(dry_run: bool) -> None:
+def already_ran(pg: PG, kind: str, hours: float | None) -> bool:
+    if hours is None:
+        return False
+    started = pg.ran_within(kind, hours)
+    pg.release()
+    if started:
+        log.info("a %s already ran at %s UTC (within %g h): nothing to do", kind, f"{started:%Y-%m-%d %H:%M}", hours)
+    return bool(started)
+
+
+def run(dry_run: bool, skip_within: float | None = None) -> None:
     pg = PG(database_url())
+    if already_ran(pg, "search", skip_within):
+        return
     users = pg.active_users()
     if not users:
         log.info("no users with a saved job profile — nothing to do")
         return
-    run_id = pg.start_run()
+    run_id = pg.start_run("dry-run" if dry_run else "search")  # a dry run doesn't count as done
     purged = pg.purge_old_jobs()
     pg.commit()
     if purged:
@@ -332,8 +348,12 @@ def email_hr(pg: PG, user: dict, dry_run: bool) -> list[dict]:
             for uj_id, to, _, _ in picked if uj_id in sent_ids]
 
 
-def digest(dry_run: bool) -> None:
+def digest(dry_run: bool, skip_within: float | None = None) -> None:
     pg = PG(database_url())
+    if already_ran(pg, "digest", skip_within):
+        return
+    run_id = pg.start_run("dry-run digest" if dry_run else "digest")  # a dry run doesn't count as done
+    pg.commit()
     since = datetime.now(timezone.utc) - timedelta(days=1)
     for u in pg.active_users():
         names, env = channels_for(u)
@@ -342,6 +362,8 @@ def digest(dry_run: bool) -> None:
         extra = "\n".join([f"Emailed HR for {len(emailed)} job{'s' if len(emailed) > 1 else ''}:"] + emailed_lines(emailed)) if emailed else ""
         if (top or emailed) and (names or dry_run):
             send(top, names, env, "Daily digest — top jobs from the last 24h", dry_run=dry_run, summary=True, extra=extra)
+    pg.finish_run(run_id, 0, 0, 0, {})
+    pg.commit()
 
 
 def fix_contacts(days: int = 14) -> None:
@@ -388,6 +410,8 @@ if __name__ == "__main__":
     p.add_argument("--dry-run", action="store_true", help="print alerts instead of sending")
     p.add_argument("--digest", action="store_true", help="send the daily digest")
     p.add_argument("--fix-contacts", action="store_true", help="clean junk HR emails and re-read recent posts in full")
+    p.add_argument("--skip-if-ran-within", type=float, metavar="HOURS",
+                   help="do nothing if the same kind of run (search / digest) already finished within HOURS")
     p.add_argument("--import", dest="import_email", metavar="EMAIL",
                    help="one-time import of profile.yaml and data/jobs.db for this user")
     args = p.parse_args()
@@ -399,8 +423,8 @@ if __name__ == "__main__":
         from jobbot.importer import import_user
         import_user(args.import_email)
     elif args.digest:
-        digest(args.dry_run)
+        digest(args.dry_run, args.skip_if_ran_within)
     elif args.fix_contacts:
         fix_contacts()
     else:
-        run(args.dry_run)
+        run(args.dry_run, args.skip_if_ran_within)

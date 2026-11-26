@@ -17,7 +17,7 @@ web/  (Next.js website)                      Python worker (main.py)
 |---|---|---|
 | Database | Docker (`docker compose up -d`), restarts by itself | `127.0.0.1:5433` |
 | Website | systemd user service `job-radar-web` | http://localhost:3100 |
-| Worker | systemd timer `job-bot.timer`: 3:00, 9:00, 15:00, 21:00 | logs in `logs/bot.log` |
+| Worker | GitHub Actions, started on time by cron-job.org: 9:00, 15:00, 21:00 IST | GitHub → Actions logs |
 | Daily digest | systemd timer `job-bot-digest.timer`: 9:30 | |
 
 ```bash
@@ -28,6 +28,26 @@ systemctl --user list-timers job-bot*                 # next runs
 .venv/bin/python main.py --fix-contacts             # drop junk HR emails, re-read 2 weeks of posts in full
 journalctl --user -u job-radar-web -f                 # website logs
 ```
+
+## Runs on time (outside timer)
+
+GitHub's own schedule often starts runs hours late, or skips them. So a free outside timer starts the
+workflow at the right time, and GitHub's schedule is only a backup: it runs 20 minutes later and stops at
+once if the search (or digest) already finished (`--skip-if-ran-within`).
+
+1. **A GitHub token that can only start this workflow.** GitHub → Settings → Developer settings →
+   Fine-grained tokens → Generate new token. Repository access: *Only select repositories* → `job-bot`.
+   Permissions → Repository → **Actions: Read and write** (nothing else). Expiry: up to a year (renew it then).
+2. **cron-job.org** (free): create an account, then two cron jobs, time zone **Asia/Kolkata**:
+   - *Job Radar search*: every day at **9:00, 15:00, 21:00**
+   - *Job Radar digest*: every day at **9:30**
+
+   For both, under *Advanced*: method **POST**, URL
+   `https://api.github.com/repos/rishu-ops/job-bot/actions/workflows/bot.yml/dispatches`, headers
+   `Authorization: Bearer <the token>`, `Accept: application/vnd.github+json`,
+   `X-GitHub-Api-Version: 2022-11-28`, and body `{"ref":"main","inputs":{"mode":"search"}}`
+   (`"digest"` for the digest job). A working call answers **204**.
+3. Check: GitHub → Actions shows a run started by *workflow_dispatch* at the minute you set.
 
 ## Configuration — one `.env` for everything
 

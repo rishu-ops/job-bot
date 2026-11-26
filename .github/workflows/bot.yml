@@ -1,12 +1,18 @@
-# Runs the job bot on GitHub's servers (replaces the systemd timers).
-# Cron times are UTC: 03:30/09:30/15:30 UTC = 9 AM, 3 PM, 9 PM IST (3 searches a day, to stay well inside
-# GitHub's free minutes); digest 04:00 UTC = 9:30 AM IST.
+# Runs the job bot on GitHub's servers.
+#
+# On time: an outside timer (cron-job.org, see README "Runs on time") starts this workflow through the
+# GitHub API (workflow_dispatch) at 9 AM, 3 PM, 9 PM IST (search) and 9:30 AM IST (digest).
+#
+# Backup: GitHub's own schedule below often starts hours late or skips runs, so it only does a run the
+# outside timer missed: --skip-if-ran-within makes it stop at once when a search (4 h) / digest (12 h)
+# already finished. Times are UTC, 20 minutes after the outside timer: 03:50/09:50/15:50 UTC = 9:20 AM,
+# 3:20 PM, 9:20 PM IST; digest 04:20 UTC = 9:50 AM IST.
 name: Job bot
 
 on:
   schedule:
-    - cron: "30 3,9,15 * * *"
-    - cron: "0 4 * * *"
+    - cron: "50 3,9,15 * * *"
+    - cron: "20 4 * * *"
   workflow_dispatch:
     inputs:
       mode:
@@ -42,7 +48,11 @@ jobs:
           key: fastembed-bge-small-en-v1.5
       - name: Run
         run: |
-          if [ "${{ github.event.schedule }}" = "0 4 * * *" ] || [ "${{ inputs.mode }}" = "digest" ]; then
+          if [ "${{ github.event.schedule }}" = "20 4 * * *" ]; then
+            python main.py --digest --skip-if-ran-within 12
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            python main.py --skip-if-ran-within 4
+          elif [ "${{ inputs.mode }}" = "digest" ]; then
             python main.py --digest
           elif [ "${{ inputs.mode }}" = "dry-run" ]; then
             python main.py --dry-run

@@ -7,7 +7,7 @@ type RunSources = Record<string, { jobs?: number; errors?: number; lastError?: s
 
 /** How each job site did over the last few worker runs. */
 export async function sourceHealth(runs = 8) {
-  const recent = await db.run.findMany({ orderBy: { startedAt: "desc" }, take: runs });
+  const recent = await db.run.findMany({ where: { kind: "search" }, orderBy: { startedAt: "desc" }, take: runs });
   const bySource = new Map<string, { jobs: number; runs: number; failed: number; lastError?: string }>();
   for (const run of recent) {
     for (const [source, s] of Object.entries((run.sources ?? {}) as RunSources)) {
