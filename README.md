@@ -81,6 +81,7 @@ once if the search (or digest) already finished (`--skip-if-ran-within`).
 - **Job profile** — *what to find*: **only jobs with an HR contact** (email or phone; the rest are hidden
   everywhere and never sent) or **all jobs**; job types (main one, freshers-only), cities, skills, experience, skip words,
   alert settings, LinkedIn post search phrases
+  **Remote jobs from abroad** (a switch): see below
 - **Notifications** — turn on ntfy, scan the QR code with your phone, send a test
 - **Email to HR** — connect your own mailbox (Gmail app password, or any SMTP server), write an email
   template, and send your resume to the HR email found in a job post. Each job with an HR email gets an
@@ -91,6 +92,34 @@ once if the search (or digest) already finished (`--skip-if-ran-within`).
   accounts; checked, then stored encrypted). The bot uses them top to bottom; a key the provider says is used up is
   set aside for a day and the same search moves to the next key, so a key running out mid-run loses nothing
   (`jobbot/keypool.py`). Turn keys on/off and reorder them; searches per key this month; which job sites work
+
+## Remote jobs from abroad
+
+A switch under *Job profile*. With it on, each search also reads (all free, no keys):
+
+| Source | What | Code |
+|---|---|---|
+| Hacker News | the newest monthly "Ask HN: Who is hiring?" thread; companies post themselves, often with an email | `jobbot/abroad.py` |
+| We Work Remotely | its RSS feeds for full-stack, front-end and back-end jobs | `jobbot/abroad_sites.py` |
+| Himalayas | its job API, per job type, for jobs open to India | `jobbot/abroad_sites.py` |
+| YC startups | the Ashby / Greenhouse / Lever job boards of startups that hire remotely | `jobbot/startups.py` |
+
+- Every job is marked **open** to people in India (says worldwide / anywhere / India), **closed** (only the US,
+  Europe …: left out) or **unclear** (kept with a ⚠️ warning). A site's "anywhere" label is checked against the text.
+- Cities and work mode don't apply, "contract" in the skip words is ignored, and these jobs show up even with *only
+  jobs with an HR contact* on, because most are applied to on the job's page.
+- They have their own email (*Email to HR → Jobs abroad*) and their own auto-send switch. Auto-send only goes out for
+  **open** jobs whose post asks for applications by email, within the same daily limit.
+
+**Founders page.** The worker takes the list of hiring YC companies from yc-oss.github.io and reads 80 of their own
+websites per run (all of them in about 3 days, then once a month) for a job board link and an email they publish.
+Addresses are never guessed. The 20 best small startups that can hire in India are suggested, with a draft email.
+The user finishes and sends each one; the bot never does. At most 5 a day, and no address twice in 30 days.
+
+**Replies.** Mark *Got a reply?* on a sent email or a job. *Email to HR → Sent* then shows applications, replies and
+interviews per source.
+
+Tests: `.venv/bin/python -m unittest discover tests`
 
 ## How matching works
 

@@ -21,20 +21,25 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const sp = await searchParams;
   const tab = JOB_TABS.find((t) => t.key === sp.tab) ?? JOB_TABS[0];
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
+  const abroad = sp.abroad === "1";
   const page = Math.max(1, Number(sp.page) || 1);
   const mine = await myJobs(user.id);
   const contactOnly = "AND" in mine;
+  const profile = await db.profile.findUnique({ where: { userId: user.id }, select: { abroadRemote: true } });
 
   const where: Prisma.UserJobWhereInput = {
     ...mine,
     status: { in: [...tab.statuses] },
-    ...(q && {
+    ...((q || abroad) && {
       job: {
-        OR: [
-          { title: { contains: q, mode: "insensitive" } },
-          { company: { contains: q, mode: "insensitive" } },
-          { location: { contains: q, mode: "insensitive" } },
-        ],
+        ...(abroad && { abroad: { not: "" } }),
+        ...(q && {
+          OR: [
+            { title: { contains: q, mode: "insensitive" } },
+            { company: { contains: q, mode: "insensitive" } },
+            { location: { contains: q, mode: "insensitive" } },
+          ],
+        }),
       },
     }),
   };
@@ -52,7 +57,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
   const countFor = (statuses: readonly string[]) =>
     counts.filter((c) => statuses.includes(c.status)).reduce((n, c) => n + c._count, 0);
   const href = (params: Record<string, string | number>) =>
-    `/jobs?${new URLSearchParams({ tab: tab.key, ...(q && { q }), ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) })}`;
+    `/jobs?${new URLSearchParams({ tab: tab.key, ...(q && { q }), ...(abroad && { abroad: "1" }), ...Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)])) })}`;
 
   return (
     <>
@@ -74,19 +79,28 @@ export default async function JobsPage({ searchParams }: PageProps<"/jobs">) {
       />
 
       {contactOnly && (
-        <Notice href="/profile#focus">Showing only jobs with an HR email or phone number. Change this in your job profile.</Notice>
+        <Notice href="/profile#focus">Showing only jobs with an HR email or phone number{profile?.abroadRemote && ", and all jobs abroad"}. Change this in your job profile.</Notice>
       )}
 
-      <form className="relative mb-4 sm:w-80">
-        <input type="hidden" name="tab" value={tab.key} />
-        <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
-        <input name="q" defaultValue={q} placeholder="Search title, company, city" aria-label="Search jobs" className="input pl-9" />
-      </form>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <form className="relative w-full sm:w-80">
+          <input type="hidden" name="tab" value={tab.key} />
+          {abroad && <input type="hidden" name="abroad" value="1" />}
+          <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
+          <input name="q" defaultValue={q} placeholder="Search title, company, city" aria-label="Search jobs" className="input pl-9" />
+        </form>
+        {(profile?.abroadRemote || abroad) && (
+          <Link href={abroad ? `/jobs?${new URLSearchParams({ tab: tab.key, ...(q && { q }) })}` : href({ abroad: 1 })}
+            aria-current={abroad ? "true" : undefined} className={`btn-ghost h-9 px-3 text-sm ${abroad ? "border-border-strong text-text" : "text-muted"}`}>
+            <Icon name={abroad ? "check" : "globe"} className="h-4 w-4" />Only jobs abroad
+          </Link>
+        )}
+      </div>
 
       <div className="card overflow-hidden">
         {rows.length === 0 ? (
           <div className="p-10 text-center text-sm text-muted">
-            {q ? `No jobs match “${q}”.` : "Nothing here yet. New matches appear after the next search run."}
+            {q ? `No jobs match “${q}”.` : abroad ? "No jobs abroad here yet. New ones appear after the next search run." : "Nothing here yet. New matches appear after the next search run."}
           </div>
         ) : (
           <JobTable rows={toJobRows(rows)} />

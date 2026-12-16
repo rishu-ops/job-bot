@@ -1,16 +1,16 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useActionState, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/icons";
 import { SaveBar, Section, StepperInput, useUnsavedChanges } from "@/components/settings";
 import { InfoTip } from "@/components/info-tip";
 import { Switch } from "@/components/ui";
-import { EMAIL_PLACEHOLDERS } from "@/lib/types";
+import { EMAIL_PLACEHOLDERS, FOUNDER_PLACEHOLDERS, unfinished } from "@/lib/types";
 import { saveMailbox, saveTemplate, sendTestEmail, type MailState } from "./actions";
 import { GmailPreview } from "./gmail-preview";
 
 /** Tabs of the Email to HR page. */
-export type EmailTab = "setup" | "template" | "auto" | "sent";
+export type EmailTab = "setup" | "template" | "abroad" | "founders" | "auto" | "sent";
 
 const PROVIDERS = [
   { id: "gmail", label: "Gmail", host: "smtp.gmail.com", port: 465, help: "https://myaccount.google.com/apppasswords" },
@@ -147,24 +147,26 @@ export function TestEmailButton({ ownEmail }: { ownEmail: string }) {
   );
 }
 
-/** Template (subject + body with a live preview) and the auto-send settings: one form, shown on two tabs. */
-export function TemplateForm({ tab, initial, defaults, sample, connected, sentToday, resumeName }: {
-  tab: EmailTab;
-  initial: { subject: string; body: string; autoSend: boolean; autoMinScore: number; dailyLimit: number };
+/** One email template: subject, message with placeholder buttons, and a live preview for a sample job. */
+function TemplateFields({ id, title, names, initial, defaults, sample, resumeName, note, placeholders = EMAIL_PLACEHOLDERS, perEmail = false }: {
+  id: string;
+  title: string;
+  /** form field names for the subject and the message */
+  names: [subject: string, body: string];
+  initial: { subject: string; body: string };
   defaults: { subject: string; body: string };
-  /** what each placeholder becomes for a sample job */
   sample: Record<string, string>;
-  connected: boolean;
-  sentToday: number;
   resumeName: string | null;
+  note?: ReactNode;
+  placeholders?: readonly (readonly [token: string, what: string])[];
+  /** [add …] parts can stay in the template: they're written for each email */
+  perEmail?: boolean;
 }) {
-  const [state, action, pending] = useActionState<MailState, FormData>(saveTemplate, {});
   const [subject, setSubject] = useState(initial.subject);
   const [body, setBody] = useState(initial.body);
-  const [minScore, setMinScore] = useState(initial.autoMinScore);
-  const { count, savedTick, formProps } = useUnsavedChanges(state);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const fill = (t: string) => t.replace(/\{(\w+)\}/g, (m, k: string) => sample[k] ?? m);
+  const missing = unfinished(`${subject}\n${body}`);
 
   // Put a placeholder where the cursor is in the email body
   const insert = (token: string) => {
@@ -179,34 +181,85 @@ export function TemplateForm({ tab, initial, defaults, sample, connected, sentTo
   };
 
   return (
-    <form action={action} hidden={tab !== "template" && tab !== "auto"} {...formProps}>
+    <>
+      <Section id={id} title={title}
+        info={<>Words in curly brackets are filled in for each email: <b>{"{company}"}</b> becomes the company&apos;s name, <b>{"{skills}"}</b> those of your skills the job asks for (up to 5). Hover a placeholder button to see what it becomes.</>}
+        description="Click a placeholder to put it where your cursor is. It's replaced with the job's details when sent."
+        action={<button type="button" onClick={() => { setSubject(defaults.subject); setBody(defaults.body); }}
+          className="text-xs text-muted hover:text-text">Reset to default</button>}>
+        {note}
+        <label className="label" htmlFor={names[0]}>Subject</label>
+        <input id={names[0]} name={names[0]} value={subject} onChange={(e) => setSubject(e.target.value)} className="input" />
+
+        <label className="label mt-5" htmlFor={names[1]}>Message</label>
+        <textarea id={names[1]} name={names[1]} ref={bodyRef} rows={12} value={body} onChange={(e) => setBody(e.target.value)}
+          className="input resize-y text-sm leading-relaxed" />
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs text-subtle">Insert</span>
+          {placeholders.map(([token, what]) => (
+            <button key={token} type="button" onClick={() => insert(token)} title={what}
+              className="rounded-md border border-border bg-surface-2 px-2 py-0.5 font-mono text-xs text-muted transition hover:border-border-strong hover:text-text">
+              {token}
+            </button>
+          ))}
+        </div>
+        {missing && (
+          <p className="mt-3 flex items-start gap-2 text-sm text-warn">
+            <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0" />
+            {perEmail
+              ? <span>Parts in square brackets are for you to write in each email. An email that still has one can&apos;t be sent. Put your own work link in here once.</span>
+              : <span>Replace <b>{missing}</b> with your own link. Until then, this email can&apos;t be sent.</span>}
+          </p>
+        )}
+      </Section>
+
+      <Section id={`${id}-preview`} title="Preview" description={sample.job_title ? `How it looks in Gmail, for a sample job: ${sample.job_title} at ${sample.company}.` : `How it looks in Gmail, for a sample startup: ${sample.company}.`}>
+        <GmailPreview fromName={sample.my_name} fromEmail={sample.my_email} resumeName={resumeName}
+          to={`hr@${sample.company.toLowerCase().split(" ")[0]}.com`} subject={fill(subject)} body={fill(body)} />
+      </Section>
+    </>
+  );
+}
+
+/** The email templates and the auto-send settings: one form, shown on four tabs. */
+export function TemplateForm({ tab, initial, defaults, sample, sampleAbroad, sampleFounder, connected, sentToday, resumeName }: {
+  tab: EmailTab;
+  initial: { subject: string; body: string; abroadSubject: string; abroadBody: string; founderSubject: string; founderBody: string;
+    autoSend: boolean; autoSendAbroad: boolean; autoMinScore: number; dailyLimit: number };
+  defaults: { subject: string; body: string; abroadSubject: string; abroadBody: string; founderSubject: string; founderBody: string };
+  /** what each placeholder becomes for a sample job */
+  sample: Record<string, string>;
+  sampleAbroad: Record<string, string>;
+  sampleFounder: Record<string, string>;
+  connected: boolean;
+  sentToday: number;
+  resumeName: string | null;
+}) {
+  const [state, action, pending] = useActionState<MailState, FormData>(saveTemplate, {});
+  const [minScore, setMinScore] = useState(initial.autoMinScore);
+  const { count, savedTick, formProps } = useUnsavedChanges(state);
+
+  return (
+    <form action={action} hidden={!["template", "abroad", "founders", "auto"].includes(tab)} {...formProps}>
       <div hidden={tab !== "template"}>
-        <Section id="template" title="Email template"
-          info={<>Words in curly brackets are filled in for each job: <b>{"{job_title}"}</b> becomes the job&apos;s title, <b>{"{skills}"}</b> those of your skills the job asks for (up to 5). Hover a placeholder button to see what it becomes.</>}
-          description="Click a placeholder to put it where your cursor is. It's replaced with the job's details when sent."
-          action={<button type="button" onClick={() => { setSubject(defaults.subject); setBody(defaults.body); }}
-            className="text-xs text-muted hover:text-text">Reset to default</button>}>
-          <label className="label" htmlFor="subject">Subject</label>
-          <input id="subject" name="subject" value={subject} onChange={(e) => setSubject(e.target.value)} className="input" />
+        <TemplateFields id="template" title="Email template" names={["subject", "body"]} initial={initial} defaults={defaults}
+          sample={sample} resumeName={resumeName} />
+      </div>
 
-          <label className="label mt-5" htmlFor="body">Message</label>
-          <textarea id="body" name="body" ref={bodyRef} rows={12} value={body} onChange={(e) => setBody(e.target.value)}
-            className="input resize-y text-sm leading-relaxed" />
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs text-subtle">Insert</span>
-            {EMAIL_PLACEHOLDERS.map(([token, what]) => (
-              <button key={token} type="button" onClick={() => insert(token)} title={what}
-                className="rounded-md border border-border bg-surface-2 px-2 py-0.5 font-mono text-xs text-muted transition hover:border-border-strong hover:text-text">
-                {token}
-              </button>
-            ))}
-          </div>
-        </Section>
+      <div hidden={tab !== "abroad"}>
+        <TemplateFields id="abroad" title="Email for jobs abroad" names={["abroadSubject", "abroadBody"]}
+          initial={{ subject: initial.abroadSubject, body: initial.abroadBody }}
+          defaults={{ subject: defaults.abroadSubject, body: defaults.abroadBody }}
+          sample={sampleAbroad} resumeName={resumeName}
+          note={<p className="mb-5 text-sm text-muted">Used for remote jobs at companies abroad. Often a founder reads it, so keep it short and show your work.</p>} />
+      </div>
 
-        <Section id="preview" title="Preview" description={`How HR sees it in Gmail, for a sample job: ${sample.job_title} at ${sample.company}.`}>
-          <GmailPreview fromName={sample.my_name} fromEmail={sample.my_email} resumeName={resumeName}
-            to={`hr@${sample.company.toLowerCase().split(" ")[0]}.com`} subject={fill(subject)} body={fill(body)} />
-        </Section>
+      <div hidden={tab !== "founders"}>
+        <TemplateFields id="founders" title="First email to founders" names={["founderSubject", "founderBody"]}
+          initial={{ subject: initial.founderSubject, body: initial.founderBody }}
+          defaults={{ subject: defaults.founderSubject, body: defaults.founderBody }}
+          sample={sampleFounder} resumeName={resumeName} placeholders={FOUNDER_PLACEHOLDERS} perEmail
+          note={<p className="mb-5 text-sm text-muted">The starting point for emails on the Founders page. You check and send each one yourself; the bot never does.</p>} />
       </div>
 
       <div hidden={tab !== "auto"}>
@@ -217,6 +270,11 @@ export function TemplateForm({ tab, initial, defaults, sample, connected, sentTo
           <Switch name="autoSend" defaultChecked={initial.autoSend} disabled={!connected}
             label="Send emails automatically"
             description={connected ? "You can still email any job yourself from the Jobs page." : "Connect your mailbox on the Setup tab first."} />
+          <div className="mt-5 border-t border-border pt-5">
+            <Switch name="autoSendAbroad" defaultChecked={initial.autoSendAbroad} disabled={!connected}
+              label="Also for remote jobs abroad"
+              description="Only when the post says people in India can apply and asks for applications by email. Uses the email on the Jobs abroad tab." />
+          </div>
 
           <div className="mt-6 grid gap-6 border-t border-border pt-6 sm:grid-cols-2">
             <div>

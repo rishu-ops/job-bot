@@ -19,6 +19,39 @@ Best regards,
 {my_name}
 {my_email}`;
 
+// Remote jobs at companies abroad. The [add …] part is for the user to fill in: an email that still has it
+// can't be sent (unfinished() in types.ts).
+export const ABROAD_SUBJECT = "{job_title} – {my_name} (remote from India)";
+export const ABROAD_BODY = `Hi {company} team,
+
+I saw your post for the {job_title} role and would like to apply. I'm a developer in India with {experience} of experience, and I work with {skills}.
+
+I'm looking for a remote role and can overlap with your working hours. A contract or a full-time position both work for me.
+
+My work: [add your GitHub or portfolio link]
+
+My resume is attached. If it looks like a fit, I'd be glad to have a short call or do a small task.
+
+Thanks,
+{my_name}
+{my_email}`;
+
+// The first email to a startup's founders. The "what you like" line has to be written for each one.
+export const FOUNDER_SUBJECT = "Developer who'd like to help {company}";
+export const FOUNDER_BODY = `Hi {company} team,
+
+I came across {company} ({what_they_do}). [add one line: what you like about it, or an idea for it]
+
+I'm a developer in India with {experience} of experience in {skills}. I work remotely, and a contract or a full-time role both work for me.
+
+My work: [add your GitHub or portfolio link]
+
+Could you use another pair of hands? My resume is attached, and I'd be glad to start with a small task.
+
+Thanks,
+{my_name}
+{my_email}`;
+
 export const RESUME_MIME: Record<string, string> = {
   pdf: "application/pdf",
   docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -79,6 +112,7 @@ export function fillTemplate(
   job: TemplateJob,
   profile: TemplateProfile,
   me: { name: string; email: string },
+  extra: Record<string, string> = {},
 ): string {
   const values: Record<string, string> = {
     job_title: job.title,
@@ -88,6 +122,7 @@ export function fillTemplate(
     my_email: me.email,
     skills: skillsFor(profile.skills, `${job.title}\n${job.description ?? ""}`, profile.resumeText ?? ""),
     experience: experienceText(profile.experienceYears),
+    ...extra,
   };
   return template.replace(/\{(\w+)\}/g, (m, key: string) => values[key] ?? m);
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { draftJobEmail, sendJobEmail, type Draft } from "@/app/(app)/email/actions";
+import { draftJobEmail, sendJobEmail, type Draft, type MailState } from "@/app/(app)/email/actions";
 import { Icon } from "./icons";
 
 const SETUP: Record<string, { text: string; link: string; label: string }> = {
@@ -10,11 +10,18 @@ const SETUP: Record<string, { text: string; link: string; label: string }> = {
   resume: { text: "Upload your resume so it can be attached.", link: "/profile?tab=resume", label: "Upload resume" },
 };
 
-/** "Email HR" in a job's details: the template filled in for this job, editable, sent with the resume attached. */
-export function EmailComposer({ userJobId, emailedAt, emailedTo }: {
+/** "Email HR" in a job's details: the template filled in for this job, editable, sent with the resume attached.
+ *  The Founders page uses it for startups, with its own actions and words. */
+export function EmailComposer({ userJobId, emailedAt, emailedTo, loadDraft = draftJobEmail, sendEmail = sendJobEmail,
+  label = "Email HR with my resume", hint = "Sending marks this job as Applied." }: {
+  /** the job's id (or the suggested startup's, with the matching actions) */
   userJobId: number;
   emailedAt: Date | null;
   emailedTo: string | null;
+  loadDraft?: (id: number) => Promise<Draft>;
+  sendEmail?: (id: number, mail: { to: string; subject: string; body: string }) => Promise<MailState>;
+  label?: string;
+  hint?: string;
 }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [to, setTo] = useState("");
@@ -28,7 +35,7 @@ export function EmailComposer({ userJobId, emailedAt, emailedTo }: {
   const open = () =>
     start(async () => {
       setError("");
-      const d = await draftJobEmail(userJobId);
+      const d = await loadDraft(userJobId);
       setDraft(d);
       if (!d.error) {
         setTo(d.to![0]);
@@ -39,7 +46,8 @@ export function EmailComposer({ userJobId, emailedAt, emailedTo }: {
 
   const send = () =>
     start(async () => {
-      const res = await sendJobEmail(userJobId, { to, subject, body });
+      setError("");
+      const res = await sendEmail(userJobId, { to, subject, body });
       if (res.error) return setError(res.error);
       setSentAt(new Date());
       setSentTo(to);
@@ -59,7 +67,7 @@ export function EmailComposer({ userJobId, emailedAt, emailedTo }: {
         {sent}
         <button type="button" onClick={open} disabled={pending} className="btn-ghost px-3 py-1.5 text-xs">
           <Icon name={pending ? "loader" : "mail"} className={`h-3.5 w-3.5 ${pending ? "animate-spin" : ""}`} />
-          {sentAt ? "Email again" : "Email HR with my resume"}
+          {sentAt ? "Email again" : label}
         </button>
       </div>
     );
@@ -108,7 +116,7 @@ export function EmailComposer({ userJobId, emailedAt, emailedTo }: {
         <button type="button" onClick={() => setDraft(null)} disabled={pending} className="btn-ghost">Cancel</button>
         {error && <span className="text-sm text-bad">{error}</span>}
       </div>
-      <p className="hint">Sending marks this job as Applied.</p>
+      <p className="hint">{hint}</p>
     </div>
   );
 }

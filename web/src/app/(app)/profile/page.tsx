@@ -19,6 +19,7 @@ const STARTER = {
   minSalaryLpa: null as number | null,
   description: null as string | null,
   jobFocus: "contact",
+  abroadRemote: false,
 };
 
 const TABS: { key: ProfileTab; label: string; icon: IconName; description: string }[] = [
@@ -35,9 +36,9 @@ export default async function ProfilePage({ searchParams }: PageProps<"/profile"
   const [profile, resumeFile, mail] = await Promise.all([
     db.profile.findUnique({ where: { userId: user.id } }),
     db.resumeFile.findUnique({ where: { userId: user.id }, select: { fileName: true, mimeType: true, uploadedAt: true } }),
-    db.mailSettings.findUnique({ where: { userId: user.id }, select: { fromEmail: true, passwordEncrypted: true, autoSend: true } }),
+    db.mailSettings.findUnique({ where: { userId: user.id }, select: { fromEmail: true, passwordEncrypted: true, autoSend: true, autoSendAbroad: true } }),
   ]);
-  const autoSend = !mail?.fromEmail || !mail.passwordEncrypted ? "no mailbox" : mail.autoSend ? "on" : "off";
+  const autoSend = !mail?.fromEmail || !mail.passwordEncrypted ? "no mailbox" : mail.autoSend || mail.autoSendAbroad ? "on" : "off";
   const initial = profile ? { ...profile, roles: profile.roles as Role[] } : STARTER;
 
   return (

@@ -22,8 +22,9 @@ def database_url() -> str:
 
 
 def _contact(contact_only: bool) -> str:
-    """SQL condition for users who only want jobs with an HR email or phone (jobs table as `j`)."""
-    return " AND (j.emails <> '' OR j.phones <> '')" if contact_only else ""
+    """SQL condition for users who only want jobs with an HR email or phone (jobs table as `j`). Jobs abroad
+    always pass: they have their own switch, and most are applied to on the job's page."""
+    return " AND (j.emails <> '' OR j.phones <> '' OR j.abroad <> '')" if contact_only else ""
 
 
 def _now() -> datetime:
@@ -241,10 +242,10 @@ class PG:
                 now = _now()
                 cur.executemany("""
                     INSERT INTO jobs (fingerprint, title, company, location, salary, date_posted, is_remote, job_type,
-                                      emails, phones, company_key, first_seen_at, last_seen_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
+                                      emails, phones, abroad, company_key, first_seen_at, last_seen_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING id""",
                     [(j.fingerprint, j.title[:300], j.company[:200], j.location[:200], j.salary, j.date_posted,
-                      j.is_remote, j.job_type, ", ".join(j.emails), ", ".join(j.phones), j.fingerprint.split("|")[0],
+                      j.is_remote, j.job_type, ", ".join(j.emails), ", ".join(j.phones), j.abroad, j.fingerprint.split("|")[0],
                       now, now) for j in inserts], returning=True)
                 for n in range(len(inserts)):
                     ids[("new", n)] = cur.fetchone()["id"]
@@ -369,18 +370,21 @@ class PG:
     # ------------------------------------------------------------ emails to HR
 
     def mail_settings(self, user_id: str) -> dict | None:
-        """Auto-send settings with the resume file, if the user turned auto-send on and is all set up."""
+        """Auto-send settings with the resume file, if the user turned auto-send on (for jobs at home, abroad
+        or both) and is all set up. Jobs abroad also need their own email saved."""
         rows = self.q("""
             SELECT m.*, r.file_name AS resume_name, r.mime_type AS resume_mime, r.data AS resume_data
             FROM mail_settings m JOIN resume_files r ON r.user_id = m.user_id
-            WHERE m.user_id = %s AND m.auto_send AND m.from_email IS NOT NULL AND m.password_encrypted IS NOT NULL""",
+            WHERE m.user_id = %s AND (m.auto_send OR (m.auto_send_abroad AND m.abroad_body IS NOT NULL)) AND m.from_email IS NOT NULL AND m.password_encrypted IS NOT NULL""",
             user_id)
         return rows[0] if rows else None
 
     def emailed_since(self, user_id: str, since: datetime) -> list[str]:
-        """Addresses this user emailed since then, one entry per email."""
-        return [r["emailed_to"] for r in self.q(
-            "SELECT emailed_to FROM user_jobs WHERE user_id = %s AND emailed_at >= %s", user_id, since)]
+        """Addresses this user emailed since then (HR and startups), one entry per email."""
+        return [r["emailed_to"] for r in self.q("""
+            SELECT emailed_to FROM user_jobs WHERE user_id = %s AND emailed_at >= %s
+            UNION ALL SELECT emailed_to FROM user_startups WHERE user_id = %s AND emailed_at >= %s""",
+            user_id, since, user_id, since)]
 
     def emailed_jobs(self, user_id: str, since: datetime) -> list[dict]:
         """The emails sent to HR since then, newest first: title, company and the address (as `to`)."""
@@ -389,14 +393,17 @@ class PG:
             FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
             WHERE uj.user_id = %s AND uj.emailed_at >= %s ORDER BY uj.emailed_at DESC""", user_id, since)
 
-    def to_email(self, user_id: str, min_score: int, since: datetime, limit: int) -> list[dict]:
-        """Recent matches worth emailing HR about: an HR email, no warnings, not handled yet."""
+    def to_email(self, user_id: str, min_score: int, since: datetime, limit: int,
+                 home: bool = True, abroad: bool = False) -> list[dict]:
+        """Recent matches worth emailing HR about: an HR email, no warnings, not handled yet. `home` / `abroad`:
+        which jobs auto-send is on for; jobs abroad only if they say they're open to India."""
         return self.q("""
-            SELECT uj.id AS user_job_id, j.title, j.company, j.location, j.description, j.emails
+            SELECT uj.id AS user_job_id, j.title, j.company, j.location, j.description, j.emails, j.abroad
             FROM user_jobs uj JOIN jobs j ON j.id = uj.job_id
-            WHERE uj.user_id = %s AND uj.status IN ('new', 'notified') AND uj.emailed_at IS NULL
+            WHERE uj.user_id = %s AND ((%s AND j.abroad = '') OR (%s AND j.abroad = 'open')) AND uj.status IN ('new', 'notified') AND uj.emailed_at IS NULL
               AND uj.score >= %s AND cardinality(uj.flags) = 0 AND j.emails <> '' AND uj.created_at >= %s
-            ORDER BY uj.score DESC, uj.created_at DESC LIMIT %s""", user_id, min_score, since, limit)
+            ORDER BY uj.score DESC, uj.created_at DESC LIMIT %s""",
+            user_id, home, abroad, min_score, since, limit)
 
     def mark_emailed(self, rows: list[tuple[int, str]]) -> None:
         """(user job id, address) for each email sent; the job counts as applied."""
@@ -409,6 +416,61 @@ class PG:
     def mark_notified(self, user_job_ids: list[int]) -> None:
         self.q("UPDATE user_jobs SET status = 'notified', notified_at = %s, updated_at = %s "
                "WHERE id = ANY(%s) AND status = 'new'", _now(), _now(), user_job_ids)
+
+    # ------------------------------------------------------------ startups (startups.py)
+
+    def startups_stale(self, hours: float) -> bool:
+        newest = self.q("SELECT max(listed_at) AS t FROM startups")[0]["t"]
+        return newest is None or newest.replace(tzinfo=timezone.utc) < _now() - timedelta(hours=hours)
+
+    def save_startups(self, rows: list[dict]) -> None:
+        """Add or refresh the listed startups. One that left the list keeps its old listed_at and is no longer used."""
+        with self.conn.cursor() as cur:
+            cur.executemany("""
+                INSERT INTO startups (slug, name, website, one_liner, description, tags, regions, team_size, batch, listed_at)
+                VALUES (%(slug)s, %(name)s, %(website)s, %(one_liner)s, %(description)s, %(tags)s, %(regions)s, %(team_size)s, %(batch)s, %(now)s)
+                ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, website = EXCLUDED.website, one_liner = EXCLUDED.one_liner,
+                    description = EXCLUDED.description, tags = EXCLUDED.tags, regions = EXCLUDED.regions,
+                    team_size = EXCLUDED.team_size, batch = EXCLUDED.batch, listed_at = EXCLUDED.listed_at""",
+                [{**r, "now": _now()} for r in rows])
+
+    # Still on the list: refreshed in the last week
+    _LISTED = "listed_at > now() AT TIME ZONE 'UTC' - interval '7 days'"
+
+    def startups_to_check(self, limit: int, days: int) -> list[dict]:
+        """Never read first (fully remote ones before the others), then the ones read longest ago."""
+        return self.q(f"""
+            SELECT id, slug, name, website FROM startups WHERE {self._LISTED} AND (checked_at IS NULL OR checked_at < %s)
+            ORDER BY checked_at NULLS FIRST, ('Fully Remote' = ANY(regions) OR 'India' = ANY(regions)) DESC, id DESC LIMIT %s""",
+            _now() - timedelta(days=days), limit)
+
+    def save_startup_checks(self, rows: list[tuple[int, dict]]) -> None:
+        with self.conn.cursor() as cur:
+            cur.executemany("UPDATE startups SET ats = %s, board = %s, email = %s, email_page = %s, checked_at = %s WHERE id = %s",
+                            [(f["ats"], f["board"], f["email"], f["email_page"], _now(), i) for i, f in rows])
+
+    def startups_with_board(self) -> list[dict]:
+        return self.q(f"SELECT id, name, ats, board FROM startups WHERE board <> '' AND {self._LISTED}")
+
+    def save_open_jobs(self, rows: dict[int, list[str]]) -> None:
+        with self.conn.cursor() as cur:
+            cur.executemany("UPDATE startups SET open_jobs = %s WHERE id = %s", [(titles, i) for i, titles in rows.items()])
+
+    def startups_to_suggest(self, user_id: str) -> list[dict]:
+        """Startups with an email that this user hasn't written to or skipped."""
+        return self.q(f"""
+            SELECT s.* FROM startups s WHERE s.email <> '' AND s.{self._LISTED}
+              AND NOT EXISTS (SELECT 1 FROM user_startups us WHERE us.startup_id = s.id AND us.user_id = %s AND us.status <> 'suggested')""", user_id)
+
+    def set_suggested_startups(self, user_id: str, rows: list[tuple[int, int, str]]) -> None:
+        """(startup id, score, why): these become the user's suggestions. Sent and skipped ones stay as they are."""
+        self.q("DELETE FROM user_startups WHERE user_id = %s AND status = 'suggested' AND NOT (startup_id = ANY(%s))",
+               user_id, [i for i, *_ in rows])
+        with self.conn.cursor() as cur:
+            cur.executemany("""
+                INSERT INTO user_startups (user_id, startup_id, score, reason, created_at) VALUES (%s, %s, %s, %s, %s)
+                ON CONFLICT (user_id, startup_id) DO UPDATE SET score = EXCLUDED.score, reason = EXCLUDED.reason
+                WHERE user_startups.status = 'suggested'""", [(user_id, i, score, why, _now()) for i, score, why in rows])
 
     # ------------------------------------------------------------ clean-up
 

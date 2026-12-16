@@ -33,7 +33,7 @@ def check(job: Job, company_reposts: int = 0) -> tuple[str | None, list[str]]:
     if scam:
         return f"scam: asks for money ('{scam.group(0)}')", []
 
-    flags = []
+    flags = list(job.warnings)
     if _AGENCY_NAME.search(job.company or "") or _AGENCY_TEXT.search(job.description):
         flags.append("Recruitment agency — the real company may be hidden")
     # Recruiters on LinkedIn often use Gmail; on other sites and job boards it's worth a second look

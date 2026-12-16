@@ -15,7 +15,8 @@ SOURCE_NAMES = {"linkedin": "LinkedIn", "indeed": "Indeed", "naukri": "Naukri", 
                 "google": "Google Jobs", "greenhouse": "Company site", "lever": "Company site",
                 "ashby": "Company site", "linkedin_post": "LinkedIn post",
                 "x_post": "X post", "instagram_post": "Instagram post", "telegram_post": "Telegram post",
-                "facebook_post": "Facebook post"}
+                "facebook_post": "Facebook post", "hackernews": "Hacker News",
+                "weworkremotely": "We Work Remotely", "himalayas": "Himalayas", "yc_startup": "YC startup"}
 
 
 # The website, for the Interested / Not for me buttons (they call its /api/job-feedback)

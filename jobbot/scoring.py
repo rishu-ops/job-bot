@@ -11,6 +11,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from .abroad import only_abroad
 from .config import ROOT, Role, Settings
 from .models import POST_SOURCES, Job
 
@@ -22,7 +23,7 @@ _FRESHER = re.compile(r"\b(fresher|freshers|entry[- ]level|graduate|trainee|juni
 # Different spellings in job titles -> one word
 _TITLE_FIXES = [(re.compile(p, re.I), r) for p, r in [
     (r"front[\s-]?end", "frontend"), (r"back[\s-]?end", "backend"), (r"full[\s-]?stack", "fullstack"),
-    (r"gen[\s-]?ai", "genai"), (r"\bai\s*/\s*ml\b", "ai ml"),
+    (r"gen[\s-]?ai", "genai"), (r"part-time", "part time"), (r"\bai\s*/\s*ml\b", "ai ml"),
 ]]
 
 
@@ -80,13 +81,23 @@ def required_years(text: str) -> int | None:
     return min(other) if other else None
 
 
+def _for_freshers(job: Job) -> bool:
+    years = required_years(job.description)
+    return years <= 1 if years is not None else bool(_FRESHER.search(f"{job.title} {job.description}"))
+
+
 def best_role(job: Job, s: Settings) -> tuple[Role | None, float]:
     """Which of your roles this job is, and how well the title fits (0-1)."""
     title = _title(job)
     best, best_fit = None, 0.0
     if not any(_has(w, title) for w in _TECH_TITLE):
         return None, 0.0
+    # "Software Engineer (AI / Automation)" abroad is a normal job unless the post wants freshers: don't let a
+    # freshers-only AI job type claim it and then turn it down
+    skip_fresher_roles = bool(job.abroad) and not _for_freshers(job)
     for role in s.roles:
+        if role.freshers_only and skip_fresher_roles:
+            continue
         if any(_has(w, title) for w in role.title_words):
             fit = 1.0 if role.main else 0.85
         elif _has("developer", title) or _has("engineer", title):
@@ -114,7 +125,7 @@ def in_your_cities(job: Job, s: Settings) -> bool:
         return True
     wanted = {p.lower() for p in s.locations}
     if "remote" in wanted and (job.is_remote or _has("remote", loc)):
-        return True
+        return not only_abroad(job.location)  # "Remote (US)" isn't open to someone in India
     names = {n for p in wanted for n in _CITY_ALIASES.get(p, [p])}
     return any(_has(n, loc) for n in names)
 
@@ -151,11 +162,17 @@ def work_mode_reason(job: Job, s: Settings) -> str | None:
     return None
 
 
+# Companies abroad mostly hire people in India as contractors, so these skip words don't count for their jobs
+_CONTRACT_WORDS = {"contract", "contractual", "contractor"}
+
+
 def reject_reason(job: Job, s: Settings) -> str | None:
-    if not in_your_cities(job, s):
+    if job.abroad:  # always remote, so your cities and work modes don't apply
+        if job.abroad == "closed":
+            return f"not open to India: {job.location}"
+    elif not in_your_cities(job, s):
         return f"location: {job.location}"
-    mode = work_mode_reason(job, s)
-    if mode:
+    elif mode := work_mode_reason(job, s):
         return mode
     if s.min_salary_lpa:
         top = max_salary_lpa(job.salary)
@@ -163,6 +180,8 @@ def reject_reason(job: Job, s: Settings) -> str | None:
             return f"salary up to {top:.1f}L, below your {s.min_salary_lpa:g}L"
     title = _title(job)
     for word in s.exclude_title_words:
+        if job.abroad and word in _CONTRACT_WORDS:
+            continue
         if _has(word, title) or _has(word, job.job_type.lower()):
             return f"has '{word}'"
     role, fit = best_role(job, s)
@@ -186,8 +205,9 @@ def _skill_score(job: Job, s: Settings) -> tuple[float, list[str]]:
     # "next.js|nextjs" = one skill with two spellings; show the first
     matched = [sk.split("|")[0] for sk in s.skills if any(_has(a.strip(), text) for a in sk.split("|"))]
     # No description, or a LinkedIn post (search engines only give a short preview):
-    # don't punish missing skills, just reward the ones mentioned
-    if not job.description or job.source in POST_SOURCES:
+    # don't punish missing skills, just reward the ones mentioned. Same for Hacker News: short, written
+    # by a founder, and often with a plain "Software Engineer" title, so the skills have to decide
+    if not job.description or job.source in POST_SOURCES or job.source == "hackernews":
         return 20 + 20 * min(len(matched), 2) / 2, matched
     return 40 * min(len(matched) / min(len(s.skills), 6), 1.0), matched
 
@@ -219,11 +239,17 @@ def _semantic_model(resume_path: str):
     return model, model.encode(text[:4000], normalize_embeddings=True)
 
 
+# What founders call a job that can be frontend, backend or both
+_PLAIN_TITLE = re.compile(r"\b(?:software (?:development )?engineer|software developer|product engineer|founding engineer|web developer|swe|sde)\b")
+
+
 def score(job: Job, s: Settings) -> tuple[int, str]:
     """Return (score 0-100, short human reason)."""
     role, fit = best_role(job, s)
-    title_pts = 40 * fit
     skill_pts, matched = _skill_score(job, s)
+    if job.abroad and len(matched) >= 2 and _PLAIN_TITLE.search(_title(job)):
+        fit = max(fit, 0.7)  # a plain title, but the post names your skills
+    title_pts = 40 * fit
     exp_pts = _experience_score(job, s)
     if role and role.freshers_only and fit > 0.35:
         # Fresher roles (e.g. AI) are new ground: your current skills shouldn't

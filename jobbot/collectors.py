@@ -17,6 +17,8 @@ from jobspy import scrape_jobs
 
 from dataclasses import dataclass
 
+from .abroad import from_hackernews
+from .abroad_sites import from_himalayas, from_weworkremotely
 from .config import Settings
 from .keypool import KeyBusy, KeyPool, KeyRejected, KeyUsedUp, SearchKey
 from .models import POST_SOURCES, Job, find_emails, find_phones
@@ -642,4 +644,16 @@ def collect_shared(s: Settings) -> list[Job]:
         except Exception as e:
             log.exception("%s crashed: %s", collector.__name__, e)
             record(collector.__name__.removeprefix("from_"), error=e)
+    if s.abroad:  # at least one user wants remote jobs from abroad
+        roles = [r.search for r in s.roles]
+        for name, collect in (("hackernews", from_hackernews), ("weworkremotely", from_weworkremotely),
+                              ("himalayas", lambda: from_himalayas(roles))):
+            try:
+                found = collect()
+                record(name, jobs=len(found))
+                log.info("%s: %d jobs", name, len(found))
+                jobs += found
+            except Exception as e:
+                log.warning("%s failed: %s", name, e)
+                record(name, error=e)
     return jobs

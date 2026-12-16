@@ -53,7 +53,8 @@ class Job:
     company: str
     location: str
     url: str
-    source: str  # linkedin / indeed / naukri / glassdoor / greenhouse / lever / ashby, or one of POST_SOURCES
+    source: str  # linkedin / indeed / naukri / glassdoor / greenhouse / lever / ashby / hackernews /
+    # weworkremotely / himalayas / yc_startup, or one of POST_SOURCES
     description: str = ""
     salary: str = ""
     date_posted: date | None = None
@@ -62,6 +63,8 @@ class Job:
     emails: list[str] = field(default_factory=list)  # HR / recruiter contact
     phones: list[str] = field(default_factory=list)
     uid: str = ""  # set when title+company can't identify it (LinkedIn posts)
+    abroad: str = ""  # remote job at a company abroad: open / unclear / closed to people in India (abroad.py)
+    warnings: list[str] = field(default_factory=list)  # what the collector noticed, added to trust.check's warnings
     found_by: str = ""  # the search that found it (LinkedIn posts), for the per-search counts; not stored on the job
 
     def __post_init__(self):

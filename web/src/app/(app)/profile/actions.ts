@@ -72,6 +72,8 @@ const ProfileInput = z.object({
   postsEnabled: z.literal("on").optional(),
   paused: z.literal("on").optional(),
   jobFocus: z.enum(["contact", "all"]).optional(),
+  // sent as on / off, so a form without the switch (the wizard) leaves it alone
+  abroadRemote: z.enum(["on", "off"]).optional(),
 });
 
 export type SaveState = { ok?: boolean; error?: string };
@@ -169,6 +171,7 @@ export async function saveProfile(_prev: SaveState, form: FormData): Promise<Sav
     ...(p.paused && { paused: true }),
     ...(p.workModes && { workModes: p.workModes }),
     ...(p.jobFocus && { jobFocus: p.jobFocus }),
+    ...(p.abroadRemote && { abroadRemote: p.abroadRemote === "on" }),
     ...(p.description !== undefined && { description: p.description.trim() || null }),
     ...(p.resumeText !== undefined && { resumeText: p.resumeText || null, resumeFileName: p.resumeFileName || null }),
   };

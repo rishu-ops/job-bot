@@ -17,13 +17,14 @@ LinkedIn-post search uses their own Tavily or Brave key.
 
 import argparse
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
 
 from jobbot import ai, collectors, learn, semantic
-from jobbot import mailer
+from jobbot import mailer, startups
 from jobbot.collectors import (SITES, collect_shared, from_posts, plan_posts, post_queries, posts_budget,
                                read_full_posts, search_label)
 from jobbot.keypool import KeyPool
@@ -49,7 +50,7 @@ def merged_search(all_settings: list[Settings], boards: dict) -> Settings:
             places.setdefault(p.lower(), p)
     return replace(all_settings[0], roles=list(roles.values()), locations=list(places.values()),
                    greenhouse=boards.get("greenhouse", {}), lever=boards.get("lever", {}),
-                   ashby=boards.get("ashby", {}))
+                   ashby=boards.get("ashby", {}), abroad=any(s.abroad for s in all_settings))
 
 
 def posts_due(user: dict) -> bool:
@@ -146,6 +147,13 @@ def run(dry_run: bool, skip_within: float | None = None) -> None:
     # Don't hold a connection through minutes of scraping: Neon drops it once the database goes idle
     pg.release()
     shared = collect_shared(merged_search(list(settings.values()), boards))
+    if any(s.abroad for s in settings.values()):
+        try:
+            shared += startup_jobs(pg)
+        except Exception as e:  # startups are extra: the other jobs must still go out
+            log.exception("startups failed")
+            collectors.record("yc_startup", error=e)
+            pg.release()
 
     # Hiring posts: per user, on their own search keys and schedule
     posts: dict[str, list[Job]] = {}
@@ -172,7 +180,9 @@ def run(dry_run: bool, skip_within: float | None = None) -> None:
 
     sent = 0
     for u in users:
-        mine = shared_found + [pool[j.fingerprint] for j in posts.get(u["id"], [])]
+        # Jobs abroad only for who wants them. Others don't get them as "filtered out" either, so turning the
+        # setting on later still brings this month's jobs.
+        mine = [(i, j) for i, j in shared_found if settings[u["id"]].abroad or not j.abroad] + [pool[j.fingerprint] for j in posts.get(u["id"], [])]
         matched = match_for_user(pg, u, settings[u["id"]], mine)
         pg.commit()
         log.info("%s: %d new matches", u["email"], matched)
@@ -183,6 +193,12 @@ def run(dry_run: bool, skip_within: float | None = None) -> None:
                 log.exception("%s: AI review failed", u["email"])
                 pg.release()
         sent += notify_user(pg, u, settings[u["id"]], dry_run)
+        if settings[u["id"]].abroad:
+            try:
+                suggest_startups(pg, u)
+            except Exception:
+                log.exception("%s: suggesting startups failed", u["email"])
+                pg.release()
         try:
             emailed = email_hr(pg, u, dry_run)
         except Exception:  # a mail problem must not stop the other users' alerts
@@ -197,6 +213,45 @@ def run(dry_run: bool, skip_within: float | None = None) -> None:
     pg.finish_run(run_id, len(shared), new_jobs, sent, collectors.stats)
     pg.commit()
     log.info("done: fetched=%d new=%d sent=%d", len(shared), new_jobs, sent)
+
+
+def startup_jobs(pg: PG) -> list[Job]:
+    """Keep the list of startups fresh, read some more of their websites, and collect the jobs on their boards."""
+    if pg.startups_stale(hours=20):
+        pg.save_startups(startups.listed())
+        pg.commit()
+    todo = pg.startups_to_check(startups.CHECKS_PER_RUN, startups.RECHECK_DAYS)
+    pg.release()  # minutes of reading websites
+    if todo:
+        def check(s: dict) -> dict:
+            try:
+                return startups.check(s)
+            except Exception as e:  # a broken website: try again next month
+                log.info("website of %s failed: %s", s["name"], e)
+                return {"ats": "", "board": "", "email": "", "email_page": ""}
+        with ThreadPoolExecutor(10) as pool:
+            found = list(pool.map(check, todo))
+        pg.save_startup_checks([(s["id"], f) for s, f in zip(todo, found)])
+        pg.commit()
+        log.info("read %d startup websites: %d job boards, %d emails", len(todo), sum(bool(f["board"]) for f in found),
+                 sum(bool(f["email"]) for f in found))
+    boards = pg.startups_with_board()
+    pg.release()
+    jobs, open_jobs = startups.from_startups(boards)
+    pg.save_open_jobs(open_jobs)
+    pg.commit()
+    collectors.record("yc_startup", jobs=len(jobs))
+    log.info("yc_startup: %d jobs on %d boards", len(jobs), len(boards))
+    return jobs
+
+
+def suggest_startups(pg: PG, user: dict) -> None:
+    """The best startups for the user to write to (Founders page), ranked again each run as more are read.
+    They send each email themselves."""
+    rows = startups.suggest(user, pg.startups_to_suggest(user["id"]))[:startups.MAX_SUGGESTED]
+    pg.set_suggested_startups(user["id"], rows)
+    pg.commit()
+    log.info("%s: %d startups to write to", user["email"], len(rows))
 
 
 def search_posts(pg: PG, user: dict, s: Settings, read: set[str]) -> list[Job]:
@@ -267,7 +322,9 @@ def review_matches(pg: PG, user: dict, s: Settings) -> None:
     if not jobs:
         return
     person = (f"{semantic.profile_text(user)} Wants jobs asking for at most {float(user['max_required_years']):g} years. "
-              f"Cities: {', '.join(user['locations'])}. Work modes: {', '.join(s.work_modes)}.")
+              f"Cities: {', '.join(user['locations'])}. Work modes: {', '.join(s.work_modes)}."
+              + (" Also wants remote jobs at companies abroad that hire people in India, contract or full-time; "
+                 "for those the cities don't matter." if s.abroad else ""))
     verdicts, made = ai.review(key["provider"], key["key"], key["model"], person, jobs, budget)
     pg.add_api_usage(user["id"], key["provider"], made, None, None)
     rows = []
@@ -311,7 +368,8 @@ def email_hr(pg: PG, user: dict, dry_run: bool) -> list[dict]:
     if room <= 0:
         return []
     # Only jobs found in the last 3 days: turning auto-send on shouldn't email the whole backlog
-    candidates = pg.to_email(user["id"], mail["auto_min_score"], now - timedelta(days=3), room * 3)
+    candidates = pg.to_email(user["id"], mail["auto_min_score"], now - timedelta(days=3), room * 3,
+                             home=mail["auto_send"], abroad=mail["auto_send_abroad"])
     pg.release()
 
     name = mail["from_name"] or user["name"]
@@ -323,8 +381,10 @@ def email_hr(pg: PG, user: dict, dry_run: bool) -> list[dict]:
         if not to:
             continue
         skip.add(to)
-        picked.append((job["user_job_id"], to, mailer.fill(mail["subject"], job, user, name, mail["from_email"]),
-                       mailer.fill(mail["body"], job, user, name, mail["from_email"])))
+        # Jobs abroad get their own email (remote from India, contract is fine, links to your work)
+        subject, body = (mail["abroad_subject"], mail["abroad_body"]) if job["abroad"] else (mail["subject"], mail["body"])
+        picked.append((job["user_job_id"], to, mailer.fill(subject, job, user, name, mail["from_email"]),
+                       mailer.fill(body, job, user, name, mail["from_email"])))
         if len(picked) == room:
             break
     if not picked:

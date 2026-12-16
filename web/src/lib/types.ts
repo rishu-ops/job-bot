@@ -30,6 +30,10 @@ export const SOURCE_NAMES: Record<string, string> = {
   instagram_post: "Instagram post",
   telegram_post: "Telegram post",
   facebook_post: "Facebook post",
+  hackernews: "Hacker News",
+  weworkremotely: "We Work Remotely",
+  himalayas: "Himalayas",
+  yc_startup: "YC startup",
 };
 
 /** Tabs on the Jobs page (also listed under Jobs in the sidebar). */
@@ -51,6 +55,22 @@ export const EMAIL_PLACEHOLDERS = [
   ["{skills}", "your skills that the job asks for (up to 5)"],
   ["{experience}", "your experience, e.g. “2 years”"],
 ] as const;
+
+/** The same for the first email to a startup's founders (Founders page). */
+export const FOUNDER_PLACEHOLDERS = [
+  ["{company}", "the startup"],
+  ["{what_they_do}", "what it does, in its own words"],
+  ["{my_name}", "your name"],
+  ["{my_email}", "your email"],
+  ["{skills}", "your skills that fit the startup (up to 5)"],
+  ["{experience}", "your experience, e.g. “2 years”"],
+] as const;
+
+/** Emails to founders a day, at most: a few good ones beat many, and keep your address out of spam. */
+export const FOUNDERS_PER_DAY = 5;
+
+/** A part of an email template the user still has to fill in: "[add your GitHub or portfolio link]". */
+export const unfinished = (text: string): string | null => text.match(/\[add [^\]]*\]/i)?.[0] ?? null;
 
 /** Why a match was wrong. The worker learns from these (jobbot/learn.py): "company" skips that company from then on. */
 export const FEEDBACK_REASONS = [

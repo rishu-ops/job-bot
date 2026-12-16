@@ -9,6 +9,7 @@ import { KeywordHelp } from "@/components/keyword-prompt";
 import { RoleEditor } from "@/components/role-editor";
 import { SaveBar, Section, StepperInput, UnitInput, useUnsavedChanges } from "@/components/settings";
 import { TagInput } from "@/components/tag-input";
+import { Switch } from "@/components/ui";
 import { CITY_SUGGESTIONS, DEFAULT_SKIP_WORDS, SKILLS } from "@/lib/skills";
 import type { Role } from "@/lib/types";
 import { saveProfile, type SaveState } from "./actions";
@@ -24,6 +25,7 @@ type Initial = {
   minSalaryLpa: number | null;
   description: string | null;
   jobFocus: string;
+  abroadRemote: boolean;
 };
 
 const WORK_MODES: { id: string; label: string; icon: IconName }[] = [
@@ -56,6 +58,7 @@ function ProfileForm({ initial, action, state, pending, tab, autoSend }: {
   pending: boolean;
 }) {
   const [modes, setModes] = useState<string[]>(initial.workModes);
+  const [abroad, setAbroad] = useState(initial.abroadRemote);
   const { count, savedTick, formProps } = useUnsavedChanges(state);
 
   return (
@@ -113,6 +116,19 @@ function ProfileForm({ initial, action, state, pending, tab, autoSend }: {
             );
           })}
         </div>
+      </Section>
+
+      <Section id="abroad" title="Remote jobs from abroad"
+        info={<>
+          <p>Searches Hacker News (the monthly <b>Who is hiring?</b> post, often written by founders), We Work Remotely, Himalayas and the job pages of Y Combinator startups.</p>
+          <p className="mt-2">Most of these you apply to on the job&apos;s page, so they show up even if you only want jobs with an HR contact. The bot also suggests startups to write to on the <b>Founders</b> page.</p>
+          <p className="mt-2">Jobs that only take people in the US, Europe or another country are filtered out. If a post doesn&apos;t say, you still get it, with a warning.</p>
+          <p className="mt-2">Contract jobs are kept for these, even if &ldquo;contract&rdquo; is one of your hidden words.</p>
+        </>}>
+        <input type="hidden" name="abroadRemote" value={abroad ? "on" : "off"} />
+        <Switch checked={abroad} onChange={(e) => setAbroad(e.target.checked)}
+          label="Find remote jobs at companies abroad"
+          description="You work from India. Your cities and work mode above don't apply to these jobs." />
       </Section>
 
       </div>

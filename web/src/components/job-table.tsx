@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { SOURCE_NAMES } from "@/lib/types";
 import { EmailComposer } from "./email-composer";
+import { ReplyButton } from "./reply-button";
 import { FeedbackButtons } from "./feedback-buttons";
 import { CopyButton } from "./copy-button";
 import { Icon, type IconName } from "./icons";
@@ -18,6 +19,7 @@ export type JobRow = {
   notes: string | null;
   emailedAt: Date | null;
   emailedTo: string | null;
+  repliedAt: Date | null;
   feedback: string | null;
   feedbackReason: string | null;
   similarity: number | null;
@@ -34,6 +36,8 @@ export type JobRow = {
     phones: string;
     description: string | null;
     reposts: number;
+    /** remote job abroad: open / unclear / closed to people in India; "" = a normal job */
+    abroad: string;
     links: { source: string; url: string }[];
   };
 };
@@ -46,6 +50,12 @@ export function scoreClass(score: number) {
 
 const fmtDate = (d: Date | null) => (d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "—");
 const sourceName = (s: string) => SOURCE_NAMES[s] ?? s;
+/** What the worker read in the post of a remote job abroad (jobbot/abroad.py). */
+const ABROAD: Record<string, string> = {
+  open: "Open to people in India",
+  unclear: "Doesn't say if people in India can apply",
+  closed: "Not open to people in India",
+};
 const split = (s: string) => s.split(",").map((x) => x.trim()).filter(Boolean);
 /** Phones are stored as 10-digit Indian mobiles (jobbot/models.py find_phones). */
 const whatsappLink = (phone: string) => `https://wa.me/91${phone.replace(/\D/g, "").slice(-10)}`;
@@ -86,6 +96,7 @@ export function JobTable({ rows }: { rows: JobRow[] }) {
                 <td className="w-full max-w-0 px-2 py-3">
                   <p className="flex items-center gap-1.5 font-medium">
                     <span className="truncate">{j.title}</span>
+                    {j.abroad && <span className="badge shrink-0" title={ABROAD[j.abroad]}>Abroad</span>}
                     {uj.flags.length > 0 && (
                       <span className="shrink-0 text-warn" title={uj.flags.join("\n")}>
                         <Icon name="alert" className="h-3.5 w-3.5" />
@@ -164,6 +175,7 @@ function JobModal({ uj, onClose }: { uj: JobRow; onClose: () => void }) {
       ["calendar", j.datePosted ? `Posted ${fmtDate(j.datePosted)}` : ""],
       ["globe", sources && `Seen on ${sources}`],
       ["wallet", j.salary],
+      ["laptop", ABROAD[j.abroad] ?? ""],
     ] as [IconName, string][]
   ).filter(([, v]) => v);
 
@@ -265,6 +277,8 @@ function JobModal({ uj, onClose }: { uj: JobRow; onClose: () => void }) {
         )}
 
         {emails.length > 0 && <EmailComposer userJobId={uj.id} emailedAt={uj.emailedAt} emailedTo={uj.emailedTo} />}
+
+        {(uj.emailedAt || ["applied", "interview", "offer"].includes(uj.status)) && <ReplyButton kind="job" id={uj.id} replied={!!uj.repliedAt} />}
 
         {j.description && (
           <details className="group">

@@ -29,9 +29,10 @@ export async function sourceHealth(runs = 8) {
   };
 }
 
-/** A job with an HR email or phone. */
+/** A job with an HR email or phone. Jobs abroad always pass: they have their own switch, and most are
+ *  applied to on the job's page. */
 export const HAS_CONTACT = {
-  job: { OR: [{ emails: { not: "" } }, { phones: { not: "" } }] },
+  job: { OR: [{ emails: { not: "" } }, { phones: { not: "" } }, { abroad: { not: "" } }] },
 } satisfies Prisma.UserJobWhereInput;
 
 /** The user's jobs they get to see. With "Only jobs with an HR contact" the others are hidden everywhere
@@ -39,6 +40,31 @@ export const HAS_CONTACT = {
 export async function myJobs(userId: string): Promise<Prisma.UserJobWhereInput> {
   const profile = await db.profile.findUnique({ where: { userId }, select: { jobFocus: true } });
   return profile?.jobFocus === "contact" ? { userId, AND: [HAS_CONTACT] } : { userId };
+}
+
+/** Applications, replies and interviews per source, most replies first. `startups`: the emails to founders. */
+export async function resultsBySource(userId: string) {
+  const [jobs, startups] = await Promise.all([
+    db.userJob.findMany({
+      where: { userId, OR: [{ emailedAt: { not: null } }, { status: { in: ["applied", "interview", "offer"] } }] },
+      select: { status: true, repliedAt: true, job: { select: { links: { select: { source: true }, orderBy: { id: "asc" }, take: 1 } } } },
+    }),
+    db.userStartup.findMany({ where: { userId, emailedAt: { not: null } }, select: { repliedAt: true } }),
+  ]);
+  const rows = new Map<string, { name: string; applied: number; replies: number; interviews: number }>();
+  const add = (name: string, replied: boolean, interview: boolean) => {
+    const r = rows.get(name) ?? { name, applied: 0, replies: 0, interviews: 0 };
+    r.applied += 1;
+    r.replies += replied || interview ? 1 : 0; // an interview means they answered
+    r.interviews += interview ? 1 : 0;
+    rows.set(name, r);
+  };
+  for (const j of jobs) {
+    const source = j.job.links[0]?.source ?? "";
+    add(SOURCE_NAMES[source] ?? (source || "Other"), !!j.repliedAt, ["interview", "offer"].includes(j.status));
+  }
+  for (const s of startups) add("Founders", !!s.repliedAt, false);
+  return [...rows.values()].sort((a, b) => b.replies - a.replies || b.applied - a.applied);
 }
 
 export function daysAgo(days: number): Date {
@@ -80,6 +106,7 @@ export const jobRowSelect = {
   notes: true,
   emailedAt: true,
   emailedTo: true,
+  repliedAt: true,
   feedback: true,
   feedbackReason: true,
   similarity: true,
@@ -96,6 +123,7 @@ export const jobRowSelect = {
       phones: true,
       description: true,
       reposts: true,
+      abroad: true,
       links: { select: { source: true, url: true } },
     },
   },

@@ -57,7 +57,7 @@ export default async function DashboardPage() {
       where: { ...mine, createdAt: { gte: weekAgo }, status: { not: "rejected" } },
       orderBy: { score: "desc" }, take: 10, select: { feedback: true, status: true },
     }),
-    db.mailSettings.findUnique({ where: { userId: user.id }, select: { fromEmail: true, passwordEncrypted: true, autoSend: true, autoMinScore: true } }),
+    db.mailSettings.findUnique({ where: { userId: user.id }, select: { fromEmail: true, passwordEncrypted: true, autoSend: true, autoSendAbroad: true, autoMinScore: true } }),
     db.apiKey.findMany({ where: { userId: user.id }, orderBy: [{ priority: "asc" }, { id: "asc" }], select: { provider: true, last4: true, model: true, createdAt: true, enabled: true } }),
     db.apiUsage.groupBy({ by: ["provider"], where: { userId: user.id, day: { gte: monthStart } }, _sum: { requests: true } }),
   ]);
@@ -145,7 +145,7 @@ export default async function DashboardPage() {
           <DetailGroup title="Alerts & email" rows={[
             { label: "Phone alerts", value: channel ? "On" : "Off", href: "/notifications", dim: !channel },
             { label: "Mailbox", value: mailbox ? mail!.fromEmail! : "Not connected", href: "/email", dim: !mailbox },
-            { label: "Auto-send", value: mailbox && mail?.autoSend ? `On · ${mail.autoMinScore}%+` : "Off", href: "/email?tab=auto", dim: !(mailbox && mail?.autoSend) },
+            { label: "Auto-send", value: mailbox && (mail?.autoSend || mail?.autoSendAbroad) ? `On · ${mail.autoMinScore}%+` : "Off", href: "/email?tab=auto", dim: !(mailbox && (mail?.autoSend || mail?.autoSendAbroad)) },
           ]} />
           <DetailGroup title="Keys & usage" note={`Since ${monthName}`} rows={[
             { label: searchKeys.length > 1 ? "Search keys" : "Search key", value: searchKeys.length > 1 ? `${searchKeys.length} keys` : searchKey ? `${searchKey.provider === "tavily" ? "Tavily" : "Brave"} ••••${searchKey.last4}` : "None yet", href: "/keys", dim: !searchKey },

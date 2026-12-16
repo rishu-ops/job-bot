@@ -32,6 +32,7 @@ model User {
   resume   ResumeFile?
   mail     MailSettings?
   postSearches PostSearch[]
+  startups UserStartup[]
 
   @@map("users")
 }
@@ -114,6 +115,8 @@ model Profile {
   paused           Boolean   @default(false)
   // "contact": only jobs with an HR email or phone are shown and sent; "all": every match
   jobFocus         String    @default("all") @map("job_focus")
+  /// also look for remote jobs at companies abroad (jobbot/abroad.py)
+  abroadRemote     Boolean   @default(false) @map("abroad_remote")
   /// onsite | hybrid | remote — which work modes the user accepts
   workModes        String[]  @default(["onsite", "hybrid", "remote"]) @map("work_modes")
   /// skip jobs that state a salary below this (lakh per year); null = no limit
@@ -155,6 +158,14 @@ model MailSettings {
   body              String
   /// the worker emails HR by itself for new matches with no warnings
   autoSend          Boolean  @default(false) @map("auto_send")
+  /// the email for remote jobs abroad; null = never saved (the website shows its default)
+  abroadSubject     String?  @map("abroad_subject")
+  abroadBody        String?  @map("abroad_body")
+  /// auto-send for jobs abroad that say they're open to India
+  autoSendAbroad    Boolean  @default(false) @map("auto_send_abroad")
+  /// the first email to a startup's founders (Founders page); null = never saved. Never sent automatically.
+  founderSubject    String?  @map("founder_subject")
+  founderBody       String?  @map("founder_body")
   autoMinScore      Int      @default(75) @map("auto_min_score")
   /// most emails the worker sends in 24 hours
   dailyLimit        Int      @default(10) @map("daily_limit")
@@ -246,6 +257,8 @@ model Job {
   datePosted  DateTime? @map("date_posted") @db.Date
   isRemote    Boolean   @default(false) @map("is_remote")
   jobType     String    @default("") @map("job_type")
+  /// "" = a normal job; open | unclear | closed = remote job abroad, and whether people in India can apply
+  abroad      String    @default("")
   emails      String    @default("")
   phones      String    @default("")
   companyKey  String    @map("company_key")
@@ -288,6 +301,8 @@ model UserJob {
   /// when the user's resume was emailed to HR (by the website or the worker), and to whom
   emailedAt  DateTime? @map("emailed_at")
   emailedTo  String?   @map("emailed_to")
+  /// the user says the company answered (to compare the sources)
+  repliedAt  DateTime? @map("replied_at")
   /// the user's verdict on the match: "up" | "down", and for "down" why (wrong_role, too_senior, location, company, salary, other)
   feedback       String?
   feedbackReason String?   @map("feedback_reason")
@@ -349,4 +364,51 @@ model Run {
   kind       String    @default("search")
 
   @@map("runs")
+}
+
+/// Startups that hire remotely, filled in by the worker (jobbot/startups.py)
+model Startup {
+  id          Int       @id @default(autoincrement())
+  slug        String    @unique
+  name        String
+  website     String
+  oneLiner    String    @default("") @map("one_liner")
+  description String    @default("")
+  tags        String[]
+  regions     String[]
+  teamSize    Int       @default(0) @map("team_size")
+  batch       String    @default("")
+  /// its job board: ashby | greenhouse | lever, and the name it has there; "" = none found
+  ats         String    @default("")
+  board       String    @default("")
+  /// the address it publishes on its own website, and the page it's on
+  email       String    @default("")
+  emailPage   String    @default("") @map("email_page")
+  /// titles of its tech jobs open to people in India
+  openJobs    String[]  @default([]) @map("open_jobs")
+  listedAt    DateTime  @default(now()) @map("listed_at")
+  checkedAt   DateTime? @map("checked_at")
+  users       UserStartup[]
+
+  @@map("startups")
+}
+
+/// A startup suggested to a user to write to
+model UserStartup {
+  id        Int       @id @default(autoincrement())
+  userId    String    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startupId Int       @map("startup_id")
+  startup   Startup   @relation(fields: [startupId], references: [id], onDelete: Cascade)
+  score     Int
+  reason    String    @default("")
+  /// suggested | sent | skipped
+  status    String    @default("suggested")
+  emailedAt DateTime? @map("emailed_at")
+  emailedTo String?   @map("emailed_to")
+  repliedAt DateTime? @map("replied_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@unique([userId, startupId])
+  @@map("user_startups")
 }
